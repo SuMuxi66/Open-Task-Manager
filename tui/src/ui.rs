@@ -10,6 +10,7 @@ use ratatui::widgets::{
 };
 use ratatui::Frame;
 use std::collections::VecDeque;
+use unicode_width::UnicodeWidthStr;
 
 const ACCENT: Color = Color::Cyan;
 const CPU_COLOR: Color = Color::Cyan;
@@ -55,13 +56,14 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 
 fn draw_top_bar(frame: &mut Frame, app: &mut App, area: Rect) {
     // Narrow terminals first lose the padding inside each tab, then the long brand name.
+    // Display width (not char count): Chinese labels are two cells wide per character.
     let tabs_width = |pad: usize| -> usize {
-        Tab::ALL.iter().enumerate().map(|(i, t)| format!("{} {}", i + 1, t.label()).chars().count() + pad).sum()
+        Tab::ALL.iter().enumerate().map(|(i, t)| format!("{} {}", i + 1, t.label()).width() + pad).sum()
     };
     let full_brand = " ◆ Open Task Manager ";
-    let (brand, pad) = if full_brand.chars().count() + tabs_width(2) <= area.width as usize {
+    let (brand, pad) = if full_brand.width() + tabs_width(2) <= area.width as usize {
         (full_brand, 2)
-    } else if full_brand.chars().count() + tabs_width(1) <= area.width as usize {
+    } else if full_brand.width() + tabs_width(1) <= area.width as usize {
         (full_brand, 1)
     } else {
         (" ◆ OTM ", 1)
@@ -75,7 +77,7 @@ fn draw_top_bar(frame: &mut Frame, app: &mut App, area: Rect) {
             2 => (format!(" {} {} ", i + 1, tab.label()), ""),
             _ => (format!("{} {}", i + 1, tab.label()), " "),
         };
-        let width = label.chars().count() as u16;
+        let width = label.width() as u16;
         let style = if tab == app.tab {
             Style::new().fg(Color::Black).bg(ACCENT).bold()
         } else {
@@ -91,14 +93,14 @@ fn draw_top_bar(frame: &mut Frame, app: &mut App, area: Rect) {
     // Live summary on the right, only if it fits after the tabs.
     let s = &app.snapshot.stats;
     let summary = format!(
-        "CPU {:>3.0}%  Mem {}/{}  Up {} ",
+        "CPU {:>3.0}%  内存 {}/{}  运行 {} ",
         s.cpu_usage,
         format::gb(s.used_memory),
         format::gb(s.total_memory),
         format::uptime(s.uptime_secs as f64)
     );
     let used = x - area.x;
-    if used + summary.chars().count() as u16 + 2 <= area.width {
+    if used + summary.width() as u16 + 2 <= area.width {
         frame.render_widget(Line::from(summary).alignment(Alignment::Right).fg(Color::Gray), area);
     }
 }
@@ -117,7 +119,7 @@ fn draw_table(frame: &mut Frame, app: &mut App, view: &View, area: Rect) {
 
     let mut block = panel(format!(" {} ", view.title));
     if !filter.is_empty() || app.editing_filter {
-        block = block.title(Line::from(format!(" filter: {filter} ")).right_aligned().fg(Color::Yellow));
+        block = block.title(Line::from(format!(" 筛选: {filter} ")).right_aligned().fg(Color::Yellow));
     }
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -141,11 +143,11 @@ fn draw_table(frame: &mut Frame, app: &mut App, view: &View, area: Rect) {
 
     if view.rows.is_empty() {
         let msg = if !filter.is_empty() {
-            "No matches"
+            "无匹配项"
         } else if tab == Tab::DiskUsage && app.disk.scanning().is_some() {
-            "Scanning…"
+            "正在扫描…"
         } else {
-            "Nothing to show"
+            "暂无内容"
         };
         frame.render_widget(data_table(Vec::new(), &widths, header), inner);
         frame.render_widget(Paragraph::new(msg).fg(Color::DarkGray).centered(), body_area);
@@ -178,7 +180,7 @@ fn draw_performance(frame: &mut Frame, app: &App, area: Rect) {
     draw_graph(
         frame,
         mem_area,
-        format!(" Memory  {}/{} ({mem_pct:.0}%) ", format::gb(s.used_memory), format::gb(s.total_memory)),
+        format!(" 内存  {}/{} ({mem_pct:.0}%) ", format::gb(s.used_memory), format::gb(s.total_memory)),
         &app.history.memory,
         MEMORY_COLOR,
         Some(100.0),
@@ -187,7 +189,7 @@ fn draw_performance(frame: &mut Frame, app: &App, area: Rect) {
     draw_graph(
         frame,
         disk_area,
-        format!(" Disk  {} · {:.0}% active ", format::rate(s.disk_bytes_per_sec), s.disk_active_percent),
+        format!(" 磁盘  {} · {:.0}% 活动 ", format::rate(s.disk_bytes_per_sec), s.disk_active_percent),
         &app.history.disk,
         DISK_COLOR,
         None,
@@ -197,7 +199,7 @@ fn draw_performance(frame: &mut Frame, app: &App, area: Rect) {
         frame,
         net_area,
         format!(
-            " Network  ↓ {}  ↑ {} ",
+            " 网络  ↓ {}  ↑ {} ",
             format::rate(s.network_rx_bytes_per_sec),
             format::rate(s.network_tx_bytes_per_sec)
         ),
@@ -210,34 +212,38 @@ fn draw_performance(frame: &mut Frame, app: &App, area: Rect) {
     let [sys_area, disks_area, nets_area] =
         Layout::horizontal([Constraint::Fill(2), Constraint::Fill(3), Constraint::Fill(2)]).areas(details);
 
-    let label = |k: &str| Span::styled(format!("{k:<13}"), Style::new().fg(Color::Gray));
+    // Label column: pad by display width so Chinese labels line up with the ASCII ones.
+    let label = |k: &str| {
+        Span::styled(format!("{k}{}", " ".repeat(13usize.saturating_sub(k.width()))), Style::new().fg(Color::Gray))
+    };
     // One block per logical processor, as tall as its load (the GUI draws these as bars).
-    let mut per_core = vec![label("Per core")];
+    let mut per_core = vec![label("各核心")];
     per_core.extend(s.cpu_cores.iter().map(|&pct| {
         const LEVELS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
         let level = ((pct / 100.0) * 7.0).round().clamp(0.0, 7.0) as usize;
         Span::styled(LEVELS[level].to_string(), Style::new().fg(CPU_COLOR))
     }));
     let info = vec![
-        Line::from(vec![label("Processor"), Span::raw(s.cpu_info.brand.clone())]),
+        Line::from(vec![label("处理器"), Span::raw(s.cpu_info.brand.clone())]),
         Line::from(vec![
-            label("Cores"),
-            Span::raw(format!("{} physical · {} logical", s.cpu_info.physical_cores, s.cpu_info.logical_cores)),
+            label("内核"),
+            Span::raw(format!("{} 物理 · {} 逻辑", s.cpu_info.physical_cores, s.cpu_info.logical_cores)),
         ]),
         Line::from(per_core),
-        Line::from(vec![label("Speed"), Span::raw(format::hz(s.cpu_info.frequency_mhz))]),
-        Line::from(vec![label("Processes"), Span::raw(s.process_count.to_string())]),
-        Line::from(vec![label("Up time"), Span::raw(format::uptime(s.uptime_secs as f64))]),
-        Line::from(vec![label("Swap"), Span::raw(format!("{} / {}", format::gb(s.used_swap), format::gb(s.total_swap)))]),
+        Line::from(vec![label("速度"), Span::raw(format::hz(s.cpu_info.frequency_mhz))]),
+        Line::from(vec![label("进程"), Span::raw(s.process_count.to_string())]),
+        Line::from(vec![label("正常运行时间"), Span::raw(format::uptime(s.uptime_secs as f64))]),
+        Line::from(vec![label("交换分区"), Span::raw(format!("{} / {}", format::gb(s.used_swap), format::gb(s.total_swap)))]),
     ];
-    frame.render_widget(Paragraph::new(info).wrap(Wrap { trim: true }).block(panel(" System ")), sys_area);
+    frame.render_widget(Paragraph::new(info).wrap(Wrap { trim: true }).block(panel(" 系统 ")), sys_area);
 
     let right = |s: String| Cell::from(Line::from(s).right_aligned());
     let disk_rows = s.disks.iter().map(|d| {
         let used = d.total_bytes.saturating_sub(d.available_bytes);
+        let kind = if d.kind == "Unknown" { "未知" } else { d.kind.as_str() };
         Row::new(vec![
             Cell::from(d.mount_point.clone()),
-            Cell::from(d.kind.clone()),
+            Cell::from(kind.to_string()),
             right(format!("{} / {}", format::gb(used), format::gb(d.total_bytes))),
             right(format!("{:.0}%", d.active_percent)),
         ])
@@ -246,8 +252,8 @@ fn draw_performance(frame: &mut Frame, app: &App, area: Rect) {
         disk_rows,
         [Constraint::Fill(1), Constraint::Length(7), Constraint::Length(19), Constraint::Length(7)],
     )
-    .header(small_header(&["Mount", "Type", "Used", "Active"], &[false, false, true, true]))
-    .block(panel(" Disks "));
+    .header(small_header(&["挂载点", "类型", "已用", "活动"], &[false, false, true, true]))
+    .block(panel(" 磁盘 "));
     frame.render_widget(disks, disks_area);
 
     let mut ifaces: Vec<_> = s.network_interfaces.iter().collect();
@@ -260,8 +266,8 @@ fn draw_performance(frame: &mut Frame, app: &App, area: Rect) {
         ])
     });
     let nets = Table::new(net_rows, [Constraint::Fill(1), Constraint::Length(10), Constraint::Length(10)])
-        .header(small_header(&["Interface", "↓ Recv", "↑ Send"], &[false, true, true]))
-        .block(panel(" Network "));
+        .header(small_header(&["接口", "↓ 接收", "↑ 发送"], &[false, true, true]))
+        .block(panel(" 网络 "));
     frame.render_widget(nets, nets_area);
 }
 
@@ -311,10 +317,10 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     if app.editing_filter {
         let filter = &app.tab_state(app.tab).filter;
         let line = Line::from(vec![
-            Span::styled(" Filter: ", Style::new().fg(Color::Yellow).bold()),
+            Span::styled(" 筛选: ", Style::new().fg(Color::Yellow).bold()),
             Span::raw(filter.clone()),
             Span::styled("█", Style::new().fg(Color::Yellow)),
-            Span::styled("   Enter apply · Esc clear", Style::new().fg(Color::DarkGray)),
+            Span::styled("   Enter 应用 · Esc 清除", Style::new().fg(Color::DarkGray)),
         ]);
         frame.render_widget(line, area);
         return;
@@ -324,29 +330,29 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
         return;
     }
 
-    let mut hints: Vec<(&str, &str)> = vec![("Tab", "switch")];
+    let mut hints: Vec<(&str, &str)> = vec![("Tab", "切换")];
     match app.tab {
         Tab::Performance => {}
         Tab::Processes | Tab::Users => {
-            hints.extend([("↑↓", "move"), ("←→", "expand"), ("/", "filter"), ("s", "sort"), ("x", "end task")])
+            hints.extend([("↑↓", "移动"), ("←→", "展开"), ("/", "筛选"), ("s", "排序"), ("x", "结束任务")])
         }
-        Tab::Details => hints.extend([("↑↓", "move"), ("/", "filter"), ("s", "sort"), ("x", "end task")]),
-        Tab::AppHistory => hints.extend([("↑↓", "move"), ("/", "filter"), ("s", "sort"), ("r", "reset")]),
+        Tab::Details => hints.extend([("↑↓", "移动"), ("/", "筛选"), ("s", "排序"), ("x", "结束任务")]),
+        Tab::AppHistory => hints.extend([("↑↓", "移动"), ("/", "筛选"), ("s", "排序"), ("r", "重置")]),
         Tab::Startup | Tab::Services => {
-            hints.extend([("↑↓", "move"), ("/", "filter"), ("s", "sort"), ("r", "reload")])
+            hints.extend([("↑↓", "移动"), ("/", "筛选"), ("s", "排序"), ("r", "重新加载")])
         }
-        Tab::DiskUsage if app.disk.scanning().is_some() => hints.push(("Esc", "stop scan")),
+        Tab::DiskUsage if app.disk.scanning().is_some() => hints.push(("Esc", "停止扫描")),
         Tab::DiskUsage => hints.extend([
-            ("↑↓", "move"),
-            ("←→", "expand"),
-            ("/", "filter"),
-            ("s", "sort"),
-            ("o", "scan folder"),
-            ("⌫", "scan parent"),
-            ("r", "rescan"),
+            ("↑↓", "移动"),
+            ("←→", "展开"),
+            ("/", "筛选"),
+            ("s", "排序"),
+            ("o", "扫描文件夹"),
+            ("⌫", "扫描上一级"),
+            ("r", "重新扫描"),
         ]),
     }
-    hints.extend([("?", "help"), ("q", "quit")]);
+    hints.extend([("?", "帮助"), ("q", "退出")]);
 
     let mut spans = vec![Span::raw(" ")];
     for (key, action) in hints {
@@ -365,17 +371,17 @@ fn centered(frame: &Frame, width: u16, height: u16) -> Rect {
 
 fn draw_confirm(frame: &mut Frame, label: &str, count: usize) {
     let area = centered(frame, 56, 7);
-    let detail = if count > 1 { format!("This ends all {count} processes.") } else { String::new() };
+    let detail = if count > 1 { format!("这将结束全部 {count} 个进程。") } else { String::new() };
     let text = vec![
-        Line::from(vec![Span::raw("End "), Span::styled(label.to_string(), Style::new().bold()), Span::raw("?")]),
+        Line::from(vec![Span::raw("结束 "), Span::styled(label.to_string(), Style::new().bold()), Span::raw("？")]),
         Line::from(detail).fg(Color::Gray),
-        Line::from("Unsaved data in it will be lost.").fg(Color::Gray),
+        Line::from("其中未保存的数据将丢失。").fg(Color::Gray),
         Line::from(""),
         Line::from(vec![
             Span::styled("y", Style::new().fg(Color::LightRed).bold()),
-            Span::raw(" end task    "),
+            Span::raw(" 结束任务    "),
             Span::styled("n", Style::new().fg(ACCENT).bold()),
-            Span::raw(" cancel"),
+            Span::raw(" 取消"),
         ]),
     ];
     frame.render_widget(Clear, area);
@@ -383,25 +389,25 @@ fn draw_confirm(frame: &mut Frame, label: &str, count: usize) {
         Paragraph::new(text)
             .centered()
             .wrap(Wrap { trim: true })
-            .block(panel(" End task ").border_style(Style::new().fg(Color::LightRed))),
+            .block(panel(" 结束任务 ").border_style(Style::new().fg(Color::LightRed))),
         area,
     );
 }
 
 fn draw_help(frame: &mut Frame) {
     let keys: &[(&str, &str)] = &[
-        ("Tab / Shift+Tab, 1–8", "switch tab"),
-        ("↑↓ / j k", "move selection"),
-        ("PgUp PgDn / g G", "page / jump to top, bottom"),
-        ("→ ← / l h, Enter", "expand / collapse group"),
-        ("/ or f", "filter by name"),
-        ("Esc", "clear filter"),
-        ("s / S", "next sort column / reverse order"),
-        ("x / Delete", "end task (asks first)"),
-        ("r", "reset App history · reload lists · rescan"),
-        ("o / Backspace", "Disk usage: scan selected folder / parent"),
-        ("mouse", "click tabs, headers, rows; scroll"),
-        ("q / Ctrl+C", "quit"),
+        ("Tab / Shift+Tab, 1–8", "切换标签页"),
+        ("↑↓ / j k", "移动选中项"),
+        ("PgUp PgDn / g G", "翻页 / 跳到顶部、底部"),
+        ("→ ← / l h, Enter", "展开 / 折叠分组"),
+        ("/ or f", "按名称筛选"),
+        ("Esc", "清除筛选"),
+        ("s / S", "下一个排序列 / 反向排序"),
+        ("x / Delete", "结束任务（会先确认）"),
+        ("r", "重置应用历史记录 · 重新加载列表 · 重新扫描"),
+        ("o / Backspace", "磁盘使用情况：扫描选中的文件夹 / 上一级"),
+        ("mouse", "点击标签页、表头、行；滚动"),
+        ("q / Ctrl+C", "退出"),
     ];
     let mut lines: Vec<Line> = keys
         .iter()
@@ -413,9 +419,9 @@ fn draw_help(frame: &mut Frame) {
         })
         .collect();
     lines.push(Line::from(""));
-    lines.push(Line::from("Press any key to close").fg(Color::DarkGray).centered());
+    lines.push(Line::from("按任意键关闭").fg(Color::DarkGray).centered());
 
-    let area = centered(frame, 62, lines.len() as u16 + 2);
+    let area = centered(frame, 78, lines.len() as u16 + 2);
     frame.render_widget(Clear, area);
-    frame.render_widget(Paragraph::new(lines).block(panel(" Keys ")), area);
+    frame.render_widget(Paragraph::new(lines).block(panel(" 按键 ")), area);
 }

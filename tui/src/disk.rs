@@ -7,15 +7,16 @@ use std::io::{IsTerminal, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use unicode_width::UnicodeWidthStr;
 
 pub const USAGE: &str = "\
-Usage: otm disk [PATH]
+用法: otm disk [PATH]
 
-Scans PATH (default: the current folder) and everything under it on the same
-filesystem, then prints the total size and the biggest items. Read-only.
+扫描 PATH（默认：当前文件夹）以及同一文件系统下它包含的所有内容，
+然后打印总大小和最大的项目。只读操作。
 
-Exit status: 0 when the scan finished (folders that couldn't be read are
-counted in the summary), 1 when PATH can't be scanned.";
+退出状态：扫描完成时为 0（无法读取的文件夹会计入汇总），
+PATH 无法扫描时为 1。";
 
 /// How many items and extensions the report lists.
 const TOP_ITEMS: usize = 15;
@@ -34,7 +35,7 @@ pub fn run(path: &Path) -> i32 {
     let live = std::io::stderr().is_terminal();
     while !worker.is_finished() {
         if live {
-            eprint!("\rScanning… {} files", thousands(progress.files()));
+            eprint!("\r扫描中… {} 个文件", thousands(progress.files()));
             let _ = std::io::stderr().flush();
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -53,7 +54,7 @@ pub fn run(path: &Path) -> i32 {
             1
         }
         Err(_) => {
-            eprintln!("otm disk: the scan crashed");
+            eprintln!("otm disk: 扫描崩溃了");
             1
         }
     }
@@ -63,7 +64,7 @@ pub fn run(path: &Path) -> i32 {
 pub fn report(scan: &DiskScan, elapsed: Duration) -> String {
     let root = &scan.root;
     let mut out = format!(
-        "{}   {}   {} files   {:.1} s\n",
+        "{}   {}   {} 个文件   {:.1} s\n",
         scan.path,
         format::size(root.size),
         thousands(root.files),
@@ -78,39 +79,43 @@ pub fn report(scan: &DiskScan, elapsed: Duration) -> String {
             let label = match c.kind {
                 NodeKind::Dir => format!("{}/", c.name),
                 NodeKind::File => c.name.clone(),
-                NodeKind::Other => format!("({})", c.name),
+                NodeKind::Other => {
+                    let count = c.name.split(' ').next().unwrap_or("");
+                    format!("({count} 个较小项目)")
+                }
             };
             (label, c.size)
         })
         .collect();
     push_table(&mut out, &rows, root.size);
     if root.children.len() > TOP_ITEMS {
-        out.push_str(&format!("  … {} more\n", root.children.len() - TOP_ITEMS));
+        out.push_str(&format!("  … 还有 {} 项\n", root.children.len() - TOP_ITEMS));
     }
 
     if !scan.extensions.is_empty() {
-        out.push_str("\nBy type\n");
+        out.push_str("\n按类型\n");
         let rows: Vec<(String, u64)> = scan
             .extensions
             .iter()
             .take(TOP_EXTENSIONS)
-            .map(|e| (if e.ext.is_empty() { "(no extension)".into() } else { format!(".{}", e.ext) }, e.size))
+            .map(|e| (if e.ext.is_empty() { "(无扩展名)".into() } else { format!(".{}", e.ext) }, e.size))
             .collect();
         push_table(&mut out, &rows, root.size);
     }
 
     if scan.errors > 0 {
-        let s = if scan.errors == 1 { "" } else { "s" };
-        out.push_str(&format!("\n{} folder{s} couldn't be read (permission denied?)\n", thousands(scan.errors)));
+        out.push_str(&format!("\n{} 个文件夹无法读取（权限不足？）\n", thousands(scan.errors)));
     }
     out
 }
 
 fn push_table(out: &mut String, rows: &[(String, u64)], total: u64) {
-    let width = rows.iter().map(|(label, _)| label.chars().count()).max().unwrap_or(0).min(48);
+    // Pad by display width so Chinese labels (two cells per character) stay aligned.
+    let width = rows.iter().map(|(label, _)| label.width()).max().unwrap_or(0).min(48);
     for (label, size) in rows {
         let percent = if total == 0 { 0.0 } else { *size as f64 * 100.0 / total as f64 };
-        out.push_str(&format!("  {label:<width$}  {:>10}  {percent:>5.1}%\n", format::size(*size)));
+        let pad = " ".repeat(width.saturating_sub(label.width()));
+        out.push_str(&format!("  {label}{pad}  {:>10}  {percent:>5.1}%\n", format::size(*size)));
     }
 }
 
@@ -153,11 +158,11 @@ mod tests {
             println!("{text}");
         }
         let lines: Vec<&str> = text.lines().collect();
-        assert!(lines[0].contains("2 files") && lines[0].ends_with("1.2 s"), "{text}");
+        assert!(lines[0].contains("2 个文件") && lines[0].ends_with("1.2 s"), "{text}");
         assert!(lines[1].trim_start().starts_with("videos/"), "biggest first:\n{text}");
         assert!(lines[2].trim_start().starts_with("notes.txt"), "{text}");
-        assert!(text.contains("By type") && text.contains(".mkv"), "{text}");
-        assert!(!text.contains("couldn't be read"), "{text}");
+        assert!(text.contains("按类型") && text.contains(".mkv"), "{text}");
+        assert!(!text.contains("无法读取"), "{text}");
 
         assert_eq!(run(&dir.join("missing")), 1);
         assert_eq!(run(&dir.join("notes.txt")), 1, "a file is not a folder");

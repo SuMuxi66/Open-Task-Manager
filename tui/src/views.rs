@@ -124,6 +124,60 @@ fn status_style(status: &str) -> Style {
     }
 }
 
+/// Display text for a service scope (`"System"` / `"User"`). The raw value is what the core
+/// returns and what filtering, sorting and styling use.
+fn scope_label(scope: &str) -> &str {
+    match scope {
+        "System" => "系统",
+        "User" => "用户",
+        _ => scope,
+    }
+}
+
+/// Display text for a service or startup status.
+fn status_label(status: &str) -> &str {
+    match status {
+        "Running" => "正在运行",
+        "Stopped" => "已停止",
+        "Failed" => "失败",
+        "Paused" => "已暂停",
+        "Starting" => "正在启动",
+        "Stopping" => "正在停止",
+        "Enabled" => "已启用",
+        "Disabled" => "已禁用",
+        _ => status,
+    }
+}
+
+/// Display text for a process status (sysinfo's `ProcessStatus` names).
+fn process_status_label(status: &str) -> &str {
+    match status {
+        "Run" | "Running" => "正在运行",
+        "Sleep" | "Sleeping" => "睡眠",
+        "Idle" => "空闲",
+        "Stop" => "已停止",
+        "Zombie" => "僵尸",
+        "Tracing" => "跟踪中",
+        "Dead" => "已终止",
+        "Wakekill" => "唤醒终止",
+        "Waking" => "正在唤醒",
+        "Parked" => "已挂起",
+        "LockBlocked" => "锁阻塞",
+        "UninterruptibleDiskSleep" => "不可中断磁盘睡眠",
+        "Unknown" => "未知",
+        _ => status,
+    }
+}
+
+/// Display text for a user name: processes with no readable owner come back as "Unknown".
+fn user_label(name: &str) -> &str {
+    if name == "Unknown" {
+        "未知"
+    } else {
+        name
+    }
+}
+
 fn apply_dir(ord: Ordering, desc: bool) -> Ordering {
     if desc {
         ord.reverse()
@@ -240,7 +294,7 @@ fn processes(app: &App) -> View {
     sort_groups(&mut bg, sort, desc);
 
     let mut rows = Vec::new();
-    for (section_key, label, groups) in [("sec:apps", "Apps", apps), ("sec:background", "Background processes", bg)] {
+    for (section_key, label, groups) in [("sec:apps", "应用", apps), ("sec:background", "后台进程", bg)] {
         if groups.is_empty() {
             continue;
         }
@@ -288,13 +342,13 @@ fn processes(app: &App) -> View {
     }
 
     View {
-        title: format!("Processes · {}", procs.len()),
+        title: format!("进程 · {}", procs.len()),
         columns: vec![
-            col("Name", Constraint::Min(24), Some(SortKey::Name), false),
+            col("名称", Constraint::Min(24), Some(SortKey::Name), false),
             col("PID", Constraint::Length(8), Some(SortKey::Pid), true),
             col("CPU", Constraint::Length(8), Some(SortKey::Cpu), true),
-            col("Memory", Constraint::Length(11), Some(SortKey::Memory), true),
-            col("Disk", Constraint::Length(10), Some(SortKey::Disk), true),
+            col("内存", Constraint::Length(11), Some(SortKey::Memory), true),
+            col("磁盘", Constraint::Length(10), Some(SortKey::Disk), true),
         ],
         rows,
     }
@@ -342,7 +396,7 @@ fn details(app: &App) -> View {
                 cells: vec![
                     text(p.name.clone()),
                     num(p.pid.to_string(), Style::new().fg(Color::DarkGray)),
-                    text(p.status.clone()),
+                    text(process_status_label(&p.status)),
                     text(p.user_name.clone().unwrap_or_else(|| "—".to_string())),
                     num(format!("{cpu:.1}%"), cpu_heat(cpu)),
                     num(format::bytes(p.memory), mem_heat(app, p.memory)),
@@ -353,14 +407,14 @@ fn details(app: &App) -> View {
         .collect();
 
     View {
-        title: format!("Details · {}", procs.len()),
+        title: format!("详细信息 · {}", procs.len()),
         columns: vec![
-            col("Name", Constraint::Min(20), Some(SortKey::Name), false),
+            col("名称", Constraint::Min(20), Some(SortKey::Name), false),
             col("PID", Constraint::Length(8), Some(SortKey::Pid), true),
-            col("Status", Constraint::Length(10), Some(SortKey::Status), false),
-            col("User name", Constraint::Length(14), Some(SortKey::User), false),
+            col("状态", Constraint::Length(10), Some(SortKey::Status), false),
+            col("用户名", Constraint::Length(14), Some(SortKey::User), false),
             col("CPU", Constraint::Length(8), Some(SortKey::Cpu), true),
-            col("Memory", Constraint::Length(11), Some(SortKey::Memory), true),
+            col("内存", Constraint::Length(11), Some(SortKey::Memory), true),
         ],
         rows,
     }
@@ -381,7 +435,7 @@ fn users(app: &App) -> View {
             pids: Vec::new(),
             toggle: Toggle::Expand,
             cells: vec![
-                text(format!("{} {} ({})", if expanded { "▾" } else { "▸" }, g.name, g.instances.len())),
+                text(format!("{} {} ({})", if expanded { "▾" } else { "▸" }, user_label(&g.name), g.instances.len())),
                 num(format!("{:.1}%", g.cpu), cpu_heat(g.cpu)),
                 num(format::bytes(g.memory), mem_heat(app, g.memory)),
                 num(format::rate(g.disk), disk_heat(g.disk)),
@@ -397,12 +451,12 @@ fn users(app: &App) -> View {
     }
 
     View {
-        title: format!("Users · {}", groups.len()),
+        title: format!("用户 · {}", groups.len()),
         columns: vec![
-            col("User", Constraint::Min(24), Some(SortKey::Name), false),
+            col("用户", Constraint::Min(24), Some(SortKey::Name), false),
             col("CPU", Constraint::Length(8), Some(SortKey::Cpu), true),
-            col("Memory", Constraint::Length(11), Some(SortKey::Memory), true),
-            col("Disk", Constraint::Length(10), Some(SortKey::Disk), true),
+            col("内存", Constraint::Length(11), Some(SortKey::Memory), true),
+            col("磁盘", Constraint::Length(10), Some(SortKey::Disk), true),
         ],
         rows,
     }
@@ -416,10 +470,10 @@ fn app_history(app: &App) -> View {
     });
 
     View {
-        title: format!("App history · CPU time since launch · {}", entries.len()),
+        title: format!("应用历史记录 · 启动以来的 CPU 时间 · {}", entries.len()),
         columns: vec![
-            col("Name", Constraint::Min(24), Some(SortKey::Name), false),
-            col("CPU time", Constraint::Length(12), Some(SortKey::Cpu), true),
+            col("名称", Constraint::Min(24), Some(SortKey::Name), false),
+            col("CPU 时间", Constraint::Length(12), Some(SortKey::Cpu), true),
         ],
         rows: entries
             .iter()
@@ -438,11 +492,11 @@ fn startup(app: &App) -> View {
     });
 
     View {
-        title: format!("Startup apps · {}", apps.len()),
+        title: format!("启动应用 · {}", apps.len()),
         columns: vec![
-            col("Name", Constraint::Min(20), Some(SortKey::Name), false),
-            col("Publisher", Constraint::Fill(2), None, false),
-            col("Status", Constraint::Length(10), Some(SortKey::Status), false),
+            col("名称", Constraint::Min(20), Some(SortKey::Name), false),
+            col("发布者", Constraint::Fill(2), None, false),
+            col("状态", Constraint::Length(10), Some(SortKey::Status), false),
         ],
         rows: apps
             .iter()
@@ -453,7 +507,7 @@ fn startup(app: &App) -> View {
                     vec![
                         text(a.name.clone()),
                         Cell::from(a.publisher.clone()).style(Style::new().fg(Color::Gray)),
-                        Cell::from(status).style(status_style(status)),
+                        Cell::from(status_label(status).to_string()).style(status_style(status)),
                     ],
                 )
             })
@@ -473,15 +527,15 @@ fn services(app: &App) -> View {
 
     View {
         title: if failed > 0 {
-            format!("Services · {} ({failed} failed)", services.len())
+            format!("服务 · {}（{failed} 个失败）", services.len())
         } else {
-            format!("Services · {}", services.len())
+            format!("服务 · {}", services.len())
         },
         columns: vec![
-            col("Name", Constraint::Fill(2), Some(SortKey::Name), false),
-            col("Scope", Constraint::Length(7), None, false),
-            col("Description", Constraint::Fill(3), None, false),
-            col("Status", Constraint::Length(9), Some(SortKey::Status), false),
+            col("名称", Constraint::Fill(2), Some(SortKey::Name), false),
+            col("范围", Constraint::Length(7), None, false),
+            col("描述", Constraint::Fill(3), None, false),
+            col("状态", Constraint::Length(9), Some(SortKey::Status), false),
         ],
         rows: services
             .iter()
@@ -490,9 +544,9 @@ fn services(app: &App) -> View {
                     format!("{}/{}", s.scope, s.name),
                     vec![
                         text(s.name.clone()),
-                        Cell::from(s.scope.clone()).style(Style::new().fg(Color::Gray)),
+                        Cell::from(scope_label(&s.scope).to_string()).style(Style::new().fg(Color::Gray)),
                         Cell::from(s.description.clone()).style(Style::new().fg(Color::Gray)),
-                        Cell::from(s.status.clone()).style(status_style(&s.status)),
+                        Cell::from(status_label(&s.status).to_string()).style(status_style(&s.status)),
                     ],
                 )
             })
@@ -567,6 +621,13 @@ fn disk_row(app: &App, node: &DiskNode, key: String, label: String, depth: usize
         _ => "▸",
     };
     let suffix = if node.kind == NodeKind::Dir && depth > 0 { std::path::MAIN_SEPARATOR_STR } else { "" };
+    // The core names folded rows "N smaller items"; show that count in Chinese.
+    let display_label = if node.kind == NodeKind::Other {
+        let count = label.split(' ').next().unwrap_or("");
+        format!("{count} 个较小项目")
+    } else {
+        label.clone()
+    };
     let style = match node.kind {
         NodeKind::Dir => Style::new().add_modifier(Modifier::BOLD),
         NodeKind::File => Style::new(),
@@ -577,7 +638,7 @@ fn disk_row(app: &App, node: &DiskNode, key: String, label: String, depth: usize
         pids: Vec::new(),
         toggle,
         cells: vec![
-            text(format!("{}{marker} {label}{suffix}", "  ".repeat(depth))),
+            text(format!("{}{marker} {display_label}{suffix}", "  ".repeat(depth))),
             num(format::size(node.size), Style::new()),
             Cell::from(share_bar(node.size, parent_size)).style(Style::new().fg(Color::Cyan)),
             num(node.files.to_string(), Style::new().fg(Color::Gray)),
@@ -590,23 +651,23 @@ fn disk_row(app: &App, node: &DiskNode, key: String, label: String, depth: usize
 
 fn disk_usage(app: &App) -> View {
     let columns = vec![
-        col("Name", Constraint::Min(24), Some(SortKey::Name), false),
-        col("Size", Constraint::Length(10), Some(SortKey::Size), true),
-        col("% of folder", Constraint::Length(17), None, false),
-        col("Files", Constraint::Length(9), None, true),
+        col("名称", Constraint::Min(24), Some(SortKey::Name), false),
+        col("大小", Constraint::Length(10), Some(SortKey::Size), true),
+        col("占文件夹", Constraint::Length(17), None, false),
+        col("文件数", Constraint::Length(9), None, true),
     ];
     let disk = &app.disk;
     let title = match (disk.scanning(), &disk.scan, &disk.error) {
-        (Some(files), ..) => format!("Disk usage · scanning {} · {files} files…", disk.root.display()),
+        (Some(files), ..) => format!("磁盘使用情况 · 正在扫描 {} · {files} 个文件…", disk.root.display()),
         (None, Some(scan), _) => {
-            let mut t = format!("Disk usage · {} · {} · {} files", scan.path, format::size(scan.root.size), scan.root.files);
+            let mut t = format!("磁盘使用情况 · {} · {} · {} 个文件", scan.path, format::size(scan.root.size), scan.root.files);
             if scan.errors > 0 {
-                t.push_str(&format!(" · {} unreadable", scan.errors));
+                t.push_str(&format!(" · {} 个无法读取", scan.errors));
             }
             t
         }
-        (None, None, Some(e)) => format!("Disk usage · {e}"),
-        (None, None, None) => format!("Disk usage · {}", disk.root.display()),
+        (None, None, Some(e)) => format!("磁盘使用情况 · {e}"),
+        (None, None, None) => format!("磁盘使用情况 · {}", disk.root.display()),
     };
     let Some(scan) = &disk.scan else {
         return View { columns, rows: Vec::new(), title };

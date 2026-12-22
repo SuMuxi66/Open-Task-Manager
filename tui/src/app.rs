@@ -41,14 +41,14 @@ impl Tab {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Processes => "Processes",
-            Tab::Performance => "Performance",
-            Tab::AppHistory => "App history",
-            Tab::Startup => "Startup apps",
-            Tab::Users => "Users",
-            Tab::Details => "Details",
-            Tab::Services => "Services",
-            Tab::DiskUsage => "Disk usage",
+            Tab::Processes => "进程",
+            Tab::Performance => "性能",
+            Tab::AppHistory => "应用历史",
+            Tab::Startup => "启动应用",
+            Tab::Users => "用户",
+            Tab::Details => "详细信息",
+            Tab::Services => "服务",
+            Tab::DiskUsage => "磁盘使用情况",
         }
     }
 
@@ -238,14 +238,14 @@ impl App {
         let result = match rx.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err("Scan stopped unexpectedly".to_string()),
+            Err(TryRecvError::Disconnected) => Err("扫描意外停止".to_string()),
         };
         self.disk.running = None;
         match result {
             Ok(scan) => {
                 self.disk.root = PathBuf::from(&scan.path);
                 if scan.cancelled {
-                    self.set_status("Scan stopped — sizes are partial");
+                    self.set_status("扫描已停止 — 大小为部分结果");
                 }
                 self.disk.scan = Some(scan);
                 let state = self.tab_state_mut(Tab::DiskUsage);
@@ -271,7 +271,7 @@ impl App {
         let Some(row) = self.selected_index().map(|idx| &view.rows[idx]) else { return };
         match (row.toggle, views::disk_path(&row.key)) {
             (Toggle::Section | Toggle::Expand, Some(path)) => self.start_disk_scan(PathBuf::from(path)),
-            _ => self.set_status("Select a folder to scan it"),
+            _ => self.set_status("请选择一个文件夹进行扫描"),
         }
     }
 
@@ -442,7 +442,7 @@ impl App {
         let view = self.synced_view();
         let Some(row) = self.selected_index().map(|idx| &view.rows[idx]) else { return };
         if row.pids.is_empty() {
-            self.set_status("Nothing to end here — select a process");
+            self.set_status("这里没有可结束的进程 — 请先选择一个进程");
             return;
         }
         self.popup = Some(Popup::ConfirmKill { label: row.label.clone(), pids: row.pids.clone() });
@@ -451,10 +451,10 @@ impl App {
     fn confirm_kill(&mut self, label: &str, pids: &[u32]) {
         let killed: HashSet<u32> = pids.iter().copied().filter(|&pid| self.monitor.kill_process(pid)).collect();
         if killed.len() == pids.len() {
-            self.set_status(format!("Ended {label}"));
+            self.set_status(format!("已结束 {label}"));
         } else {
             self.set_status(format!(
-                "Ended {} of {} process(es) for {label} (others may need higher privileges)",
+                "已结束 {label} 的 {} / {} 个进程（其余进程可能需要更高权限）",
                 killed.len(),
                 pids.len()
             ));
@@ -467,13 +467,13 @@ impl App {
     fn reset_app_history(&mut self) {
         self.monitor.reset_app_history();
         self.snapshot.app_history.clear(); // same reason as confirm_kill: no early refresh
-        self.set_status("App history reset");
+        self.set_status("应用历史记录已重置");
     }
 
     fn reload_lists(&mut self) {
         self.services = otm_core::get_services();
         self.startup_apps = otm_core::get_startup_apps();
-        self.set_status("Reloaded");
+        self.set_status("已重新加载");
     }
 
     pub fn handle_event(&mut self, event: Event) {

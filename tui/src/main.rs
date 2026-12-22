@@ -17,17 +17,17 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "\
-otm — Open Task Manager in the terminal
+otm — 终端里的 Open Task Manager
 
-Usage: otm [options]
-       otm disk [PATH]      print the disk usage of PATH (default: here) and exit
+用法: otm [选项]
+      otm disk [PATH]      打印 PATH 的磁盘占用（默认：当前目录）并退出
 
-Options:
-  -i, --interval <ms>  refresh interval in milliseconds (default 1500, min 250)
-  -h, --help           show this help
-  -V, --version        show version
+选项:
+  -i, --interval <毫秒>  刷新间隔（毫秒，默认 1500，最小 250）
+  -h, --help             显示此帮助
+  -V, --version          显示版本
 
-Press ? inside the app for key bindings.";
+在应用内按 ? 查看按键绑定。";
 
 enum Command {
     /// The full-screen UI.
@@ -47,7 +47,7 @@ fn parse_args() -> Result<Command, String> {
                     println!("{}", disk::USAGE);
                     std::process::exit(0);
                 }
-                _ if path.is_some() => return Err(format!("otm disk takes one path\n\n{}", disk::USAGE)),
+                _ if path.is_some() => return Err(format!("otm disk 只接受一个路径\n\n{}", disk::USAGE)),
                 _ => path = Some(PathBuf::from(arg)),
             }
         }
@@ -66,11 +66,11 @@ fn parse_args() -> Result<Command, String> {
                 std::process::exit(0);
             }
             "-i" | "--interval" => {
-                let value = args.next().ok_or("--interval needs a value in milliseconds")?;
-                let ms: u64 = value.parse().map_err(|_| format!("invalid interval: {value}"))?;
+                let value = args.next().ok_or("--interval 需要一个毫秒数")?;
+                let ms: u64 = value.parse().map_err(|_| format!("无效的刷新间隔：{value}"))?;
                 interval = Duration::from_millis(ms.max(250));
             }
-            other => return Err(format!("unknown option: {other}\n\n{USAGE}")),
+            other => return Err(format!("未知选项：{other}\n\n{USAGE}")),
         }
     }
     Ok(Command::Ui(interval))
@@ -141,13 +141,25 @@ mod tests {
     use ratatui::backend::TestBackend;
     use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
+    use unicode_width::UnicodeWidthStr;
 
     fn render(app: &mut App) -> String {
         let mut terminal = Terminal::new(TestBackend::new(120, 32)).unwrap();
         terminal.draw(|frame| ui::draw(frame, app)).unwrap();
         let buffer = terminal.backend().buffer();
         (0..buffer.area.height)
-            .map(|y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>())
+            .map(|y| {
+                // A wide (CJK) symbol covers two cells: the next cell is a blank placeholder
+                // that has to be skipped, or "名称" would read "名 称".
+                let mut line = String::new();
+                let mut x = 0;
+                while x < buffer.area.width {
+                    let symbol = buffer[(x, y)].symbol();
+                    line.push_str(symbol);
+                    x += UnicodeWidthStr::width(symbol).max(1) as u16;
+                }
+                line
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -170,14 +182,14 @@ mod tests {
             }
             assert!(screen.contains("Open Task Manager"));
             let expected = match tab {
-                Tab::Processes => "Apps",
-                Tab::Performance => "Memory",
-                Tab::AppHistory => "CPU time",
-                Tab::Startup => "Publisher",
-                Tab::Users => "User",
-                Tab::Details => "User name",
-                Tab::Services => "Description",
-                Tab::DiskUsage => "% of folder",
+                Tab::Processes => "进程 · ",
+                Tab::Performance => "内存",
+                Tab::AppHistory => "CPU 时间",
+                Tab::Startup => "发布者",
+                Tab::Users => "用户 · ",
+                Tab::Details => "用户名",
+                Tab::Services => "描述",
+                Tab::DiskUsage => "占文件夹",
             };
             assert!(screen.contains(expected), "{tab:?} tab missing {expected:?}:\n{screen}");
         }
@@ -197,12 +209,12 @@ mod tests {
             press(&mut app, KeyCode::Char(c));
         }
         press(&mut app, KeyCode::Enter);
-        assert!(render(&mut app).contains(&format!("filter: {own_name}")));
+        assert!(render(&mut app).contains(&format!("筛选: {own_name}")));
 
         press(&mut app, KeyCode::Char('x'));
         let Some(app::Popup::ConfirmKill { label, .. }) = &app.popup else { panic!("no end-task prompt") };
         assert!(label.contains(&own_name), "{label}");
-        assert!(render(&mut app).contains("End task"));
+        assert!(render(&mut app).contains("结束任务"));
         press(&mut app, KeyCode::Char('n')); // cancel — never actually kill anything in tests
         assert!(app.popup.is_none());
 
@@ -256,7 +268,7 @@ mod tests {
         assert_eq!(app.tab, Tab::DiskUsage);
         wait(&mut app);
         let screen = render(&mut app);
-        assert!(screen.contains("3 files"), "{screen}");
+        assert!(screen.contains("3 个文件"), "{screen}");
         // Folders are shown with the platform's own separator.
         let folder = format!("videos{}", std::path::MAIN_SEPARATOR);
         assert!(screen.contains(&format!("▸ {folder}")), "{screen}");

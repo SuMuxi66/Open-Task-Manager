@@ -8,3 +8,4 @@ license.workspace = true
 [dependencies]
 otm-core = { path = "../core" }
 ratatui = "0.30.2"
+unicode-width = "0.2"
