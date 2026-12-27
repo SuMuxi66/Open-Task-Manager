@@ -129,6 +129,7 @@ fn demo_app() -> App {
             },
             NetworkInterface { name: "lo".to_string(), rx_bytes_per_sec: 0.0, tx_bytes_per_sec: 0.0 },
         ],
+        gpus: Vec::new(),
     };
 
     // A believable minute of history: a CPU that wanders, steady memory, bursty disk and network.

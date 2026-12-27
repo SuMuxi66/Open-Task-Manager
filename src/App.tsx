@@ -67,7 +67,7 @@ function App() {
   const [filter, setFilter] = useState("");
   const processView = useProcessTableState();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [history, setHistory] = useState<PerfHistory>({ cpu: [], memory: [], disk: [], network: [], cores: [] });
+  const [history, setHistory] = useState<PerfHistory>({ cpu: [], memory: [], disk: [], network: [], cores: [], gpus: [] });
   const [appHistory, setAppHistory] = useState<AppHistoryEntry[]>([]);
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
   const [diskOpened, setDiskOpened] = useState(false);
@@ -97,6 +97,10 @@ function App() {
             ...prev.network,
             snapshot.stats.network_rx_bytes_per_sec + snapshot.stats.network_tx_bytes_per_sec,
           ].slice(-HISTORY_LEN),
+          gpus: snapshot.stats.gpus.map((gpu, i) => ({
+            usage: [...(prev.gpus[i]?.usage ?? []), gpu.utilization].slice(-HISTORY_LEN),
+            memory: [...(prev.gpus[i]?.memory ?? []), gpu.memory_used].slice(-HISTORY_LEN),
+          })),
         }));
       }
     }

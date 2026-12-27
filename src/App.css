@@ -842,6 +842,16 @@ body {
   stroke-width: 1;
 }
 
+.perf-chart-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.perf-chart-stack .perf-chart {
+  height: 190px;
+}
+
 .perf-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

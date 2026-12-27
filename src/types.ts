@@ -31,6 +31,20 @@ export interface NetworkInterface {
   tx_bytes_per_sec: number;
 }
 
+export interface GpuInfo {
+  name: string;
+  /** Busiest engine utilization, 0-100. */
+  utilization: number;
+  /** Dedicated video memory in use, in bytes. */
+  memory_used: number;
+  /** Dedicated video memory total, in bytes. */
+  memory_total: number;
+  /** Shared system memory in use, in bytes. */
+  shared_memory_used: number;
+  /** Shared system memory the adapter can use, in bytes. */
+  shared_memory_total: number;
+}
+
 export interface SystemStats {
   cpu_usage: number;
   /** Utilization of each logical processor, 0-100, in CPU order. */
@@ -50,6 +64,8 @@ export interface SystemStats {
   cpu_info: CpuInfo;
   disks: DiskInfo[];
   network_interfaces: NetworkInterface[];
+  /** Hardware GPUs. Empty on platforms without GPU monitoring. */
+  gpus: GpuInfo[];
 }
 
 export interface AppHistoryEntry {

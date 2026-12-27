@@ -7,6 +7,13 @@ export const HISTORY_LEN = 60;
 /** How often a snapshot is taken, and so how far apart two points on a graph are. */
 export const POLL_MS = 1500;
 
+export interface GpuHistory {
+  /** Busiest engine utilization, 0-100. */
+  usage: number[];
+  /** Dedicated video memory in use, in bytes. */
+  memory: number[];
+}
+
 export interface PerfHistory {
   cpu: number[];
   memory: number[];
@@ -14,9 +21,14 @@ export interface PerfHistory {
   network: number[];
   /** One series per logical processor. */
   cores: number[][];
+  /** Utilization and dedicated memory series per GPU, in adapter order. */
+  gpus: GpuHistory[];
 }
 
-type MetricKey = "cpu" | "memory" | "disk" | "network";
+type BaseMetric = "cpu" | "memory" | "disk" | "network";
+type MetricKey = BaseMetric | `gpu:${number}`;
+
+const GPU_COLOR = "#14b8a6";
 
 function pathFor(data: number[], width: number, height: number, max: number): string {
   if (data.length === 0) return "";
@@ -165,7 +177,22 @@ export default function PerformancePane({
     },
   ];
 
-  const activeTile = tiles.find((t) => t.key === selected)!;
+  (stats?.gpus ?? []).forEach((gpu, i) => {
+    tiles.push({
+      key: `gpu:${i}`,
+      title: `GPU ${i}`,
+      subtitle: `${gpu.utilization.toFixed(0)}%  ${formatGB(gpu.memory_used)}/${formatGB(gpu.memory_total)}`,
+      data: history.gpus[i]?.usage ?? [],
+      max: 100,
+      color: GPU_COLOR,
+    });
+  });
+
+  const activeTile = tiles.find((tile) => tile.key === selected) ?? tiles[0];
+  const activeKey = activeTile.key;
+  const gpuIndex = activeKey.startsWith("gpu:") ? Number(activeKey.slice("gpu:".length)) : null;
+  const selectedGpu = gpuIndex !== null ? stats?.gpus[gpuIndex] : undefined;
+  const selectedGpuHistory = gpuIndex !== null ? history.gpus[gpuIndex] : undefined;
 
   return (
     <div className="perf-pane">
@@ -178,7 +205,7 @@ export default function PerformancePane({
           {tiles.map((tile) => (
             <button
               key={tile.key}
-              className={`perf-tile ${selected === tile.key ? "active" : ""}`}
+              className={`perf-tile ${activeKey === tile.key ? "active" : ""}`}
               onClick={() => setSelected(tile.key)}
             >
               <Sparkline data={tile.data} max={tile.max} color={tile.color} />
@@ -193,10 +220,11 @@ export default function PerformancePane({
         <div className="perf-detail">
           <div className="perf-detail-header">
             <h2>{activeTile.title}</h2>
-            {selected === "cpu" && stats && <span className="perf-detail-model">{stats.cpu_info.brand}</span>}
+            {activeKey === "cpu" && stats && <span className="perf-detail-model">{stats.cpu_info.brand}</span>}
+            {selectedGpu && <span className="perf-detail-model">{selectedGpu.name}</span>}
           </div>
 
-          {selected === "cpu" && (
+          {activeKey === "cpu" && (
             <>
               {/* One graph per logical processor; the total is in the CPU tile and Utilization below. */}
               <div className="perf-core-grid">
@@ -228,7 +256,7 @@ export default function PerformancePane({
             </>
           )}
 
-          {selected === "memory" && (
+          {activeKey === "memory" && (
             <>
               <BigChart data={history.memory} max={100} color="#8b5cf6" topLabel={t("% Utilization")} maxLabel="100%" />
               <div className="perf-stat-grid">
@@ -245,7 +273,7 @@ export default function PerformancePane({
             </>
           )}
 
-          {selected === "disk" && (
+          {activeKey === "disk" && (
             <>
               <BigChart
                 data={history.disk}
@@ -273,7 +301,7 @@ export default function PerformancePane({
             </>
           )}
 
-          {selected === "network" && (
+          {activeKey === "network" && (
             <>
               <BigChart
                 data={history.network}
@@ -292,6 +320,38 @@ export default function PerformancePane({
                   value={stats ? formatRate(stats.network_rx_bytes_per_sec) : "…"}
                 />
                 <StatBlock label={t("Interface")} value={primaryNet?.name ?? "…"} />
+              </div>
+            </>
+          )}
+
+          {selectedGpu && gpuIndex !== null && (
+            <>
+              <div className="perf-chart-stack">
+                <BigChart
+                  data={selectedGpuHistory?.usage ?? []}
+                  max={100}
+                  color={GPU_COLOR}
+                  topLabel={`${t("Utilization")} ${selectedGpu.utilization.toFixed(0)}%`}
+                  maxLabel="100%"
+                />
+                <BigChart
+                  data={selectedGpuHistory?.memory ?? []}
+                  max={selectedGpu.memory_total}
+                  color={GPU_COLOR}
+                  topLabel={t("Dedicated GPU memory")}
+                  maxLabel={formatGB(selectedGpu.memory_total)}
+                />
+              </div>
+              <div className="perf-stat-grid">
+                <StatBlock label={t("Utilization")} value={`${selectedGpu.utilization.toFixed(0)}%`} />
+                <StatBlock
+                  label={t("Dedicated GPU memory")}
+                  value={`${formatGB(selectedGpu.memory_used)}/${formatGB(selectedGpu.memory_total)}`}
+                />
+                <StatBlock
+                  label={t("Shared GPU memory")}
+                  value={`${formatGB(selectedGpu.shared_memory_used)}/${formatGB(selectedGpu.shared_memory_total)}`}
+                />
               </div>
             </>
           )}

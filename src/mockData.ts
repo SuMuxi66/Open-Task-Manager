@@ -118,6 +118,7 @@ export function mockSnapshot(): Snapshot {
   );
 
   const totalDisk = processes.reduce((sum, p) => sum + p.disk_bytes_per_sec, 0);
+  const gpuLoad = Math.min(100, Math.max(0, 22 + Math.sin(Date.now() / 4000) * 10 + Math.random() * 8));
 
   return {
     processes,
@@ -162,6 +163,16 @@ export function mockSnapshot(): Snapshot {
       ],
       network_rx_bytes_per_sec: mb(1.2) + Math.random() * mb(0.6),
       network_tx_bytes_per_sec: mb(0.15) + Math.random() * mb(0.1),
+      gpus: [
+        {
+          name: "NVIDIA GeForce RTX 3080",
+          utilization: gpuLoad,
+          memory_used: mb(3100) + Math.random() * mb(160),
+          memory_total: 10 * 1024 * 1024 * 1024,
+          shared_memory_used: mb(210) + Math.random() * mb(20),
+          shared_memory_total: totalMemory / 2,
+        },
+      ],
     },
   };
 }

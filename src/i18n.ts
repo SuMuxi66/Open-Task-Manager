@@ -129,6 +129,8 @@ const ZH: Record<string, string> = {
   Send: "发送",
   Receive: "接收",
   Interface: "接口",
+  "Dedicated GPU memory": "专用 GPU 内存",
+  "Shared GPU memory": "共享 GPU 内存",
 
   // Status values (processes, services, scopes, disk kinds)
   Running: "正在运行",

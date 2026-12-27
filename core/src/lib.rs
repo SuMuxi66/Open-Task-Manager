@@ -9,6 +9,8 @@ use sysinfo::{DiskKind, Disks, Networks, Pid, ProcessRefreshKind, System, Update
 
 mod disk_usage;
 #[cfg(windows)]
+mod gpu;
+#[cfg(windows)]
 mod publisher;
 #[cfg(windows)]
 mod services;
@@ -78,6 +80,22 @@ pub struct NetworkInterface {
 }
 
 #[derive(Serialize, Clone)]
+pub struct GpuInfo {
+    /// Adapter name reported by DXGI, e.g. "NVIDIA GeForce RTX 3080".
+    pub name: String,
+    /// Busiest engine utilization, 0-100, like Windows Task Manager's GPU graph.
+    pub utilization: f32,
+    /// Dedicated video memory in use by all processes.
+    pub memory_used: u64,
+    /// Total dedicated video memory.
+    pub memory_total: u64,
+    /// Shared system memory in use by all processes.
+    pub shared_memory_used: u64,
+    /// Shared system memory the adapter can use (half of RAM on most systems).
+    pub shared_memory_total: u64,
+}
+
+#[derive(Serialize, Clone)]
 pub struct SystemStats {
     pub cpu_usage: f32,
     /// Utilization of each logical processor, 0-100, in CPU order.
@@ -98,6 +116,8 @@ pub struct SystemStats {
     pub cpu_info: CpuInfo,
     pub disks: Vec<DiskInfo>,
     pub network_interfaces: Vec<NetworkInterface>,
+    /// Hardware GPUs. Windows only; empty elsewhere.
+    pub gpus: Vec<GpuInfo>,
 }
 
 #[derive(Serialize, Clone)]
@@ -230,6 +250,9 @@ pub struct Monitor {
     /// Publisher of each executable seen so far, so each file is read once.
     #[cfg(windows)]
     publishers: HashMap<std::path::PathBuf, Option<String>>,
+    /// GPU performance counters and adapter descriptions.
+    #[cfg(windows)]
+    gpu: gpu::GpuMonitor,
 }
 
 /// How often `snapshot()` re-reads the list of user accounts.
@@ -273,6 +296,8 @@ impl Monitor {
             full_names: HashMap::new(),
             #[cfg(windows)]
             publishers: HashMap::new(),
+            #[cfg(windows)]
+            gpu: gpu::GpuMonitor::new(),
         })
     }
 
@@ -289,6 +314,8 @@ impl Monitor {
             full_names,
             #[cfg(windows)]
             publishers,
+            #[cfg(windows)]
+            gpu,
         } = self;
 
         let now = Instant::now();
@@ -297,6 +324,10 @@ impl Monitor {
 
         sys.refresh_cpu_usage();
         sys.refresh_memory();
+        #[cfg(windows)]
+        let gpus = gpu.sample(sys.total_memory());
+        #[cfg(not(windows))]
+        let gpus = Vec::new();
         // sysinfo's plain `refresh_processes` also reads every thread of every process on Linux
         // (`with_tasks`), which this list then drops; skipping them halves the cost of a snapshot.
         sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, process_refresh_kind());
@@ -452,6 +483,7 @@ impl Monitor {
                 cpu_info,
                 disks: disk_list,
                 network_interfaces,
+                gpus,
             },
         }
     }
