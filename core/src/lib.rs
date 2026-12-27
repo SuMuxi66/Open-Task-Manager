@@ -87,12 +87,24 @@ pub struct GpuInfo {
     pub utilization: f32,
     /// Dedicated video memory in use by all processes.
     pub memory_used: u64,
-    /// Total dedicated video memory.
+    /// Installed dedicated video memory, including the part reserved for hardware/firmware.
     pub memory_total: u64,
+    /// Dedicated video memory Windows keeps for hardware/firmware (installed minus usable).
+    pub reserved_memory: u64,
     /// Shared system memory in use by all processes.
     pub shared_memory_used: u64,
     /// Shared system memory the adapter can use (half of RAM on most systems).
     pub shared_memory_total: u64,
+    /// Graphics driver version, e.g. "32.0.16.2147"; empty when unavailable.
+    pub driver_version: String,
+    /// Graphics driver date as `YYYY-MM-DD`; empty when unavailable.
+    pub driver_date: String,
+    /// Direct3D 12 feature level, e.g. "12 (FL 12.2)".
+    pub directx_version: String,
+    /// Localized PCI location, e.g. "PCI bus 1, device 0, function 0".
+    pub location: String,
+    /// Adapter temperature in degrees Celsius; `None` when the driver doesn't report one.
+    pub temperature_c: Option<f32>,
 }
 
 #[derive(Serialize, Clone)]

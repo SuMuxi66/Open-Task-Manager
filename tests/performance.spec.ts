@@ -46,7 +46,21 @@ test("shows GPU utilization and memory detail", async ({ page }) => {
   const stats = page.locator(".perf-stat-grid");
   await expect(stats).toContainText("Utilization");
   await expect(stats).toContainText("Dedicated GPU memory");
+  await expect(stats).toContainText("GPU memory");
   await expect(stats).toContainText("Shared GPU memory");
+  await expect(stats).toContainText("Temperature");
+  await expect(stats).toContainText("°C");
+  const facts = page.locator(".perf-facts");
+  await expect(facts).toContainText("Driver version");
+  await expect(facts).toContainText("32.0.16.2147");
+  await expect(facts).toContainText("Driver date");
+  await expect(facts).toContainText("2026-11-28");
+  await expect(facts).toContainText("DirectX version");
+  await expect(facts).toContainText("12 (FL 12.2)");
+  await expect(facts).toContainText("Physical location");
+  await expect(facts).toContainText("PCI bus 1, device 0, function 0");
+  await expect(facts).toContainText("Hardware reserved memory");
+  await expect(facts).toContainText("189.0 MB");
 });
 
 test("translates the GPU detail pane to Simplified Chinese", async ({ page }) => {
@@ -59,5 +73,19 @@ test("translates the GPU detail pane to Simplified Chinese", async ({ page }) =>
   const stats = page.locator(".perf-stat-grid");
   await expect(stats).toContainText("利用率");
   await expect(stats).toContainText("专用 GPU 内存");
+  await expect(stats).toContainText("GPU 内存");
   await expect(stats).toContainText("共享 GPU 内存");
+  await expect(stats).toContainText("温度");
+  await expect(stats).toContainText("°C");
+  const facts = page.locator(".perf-facts");
+  await expect(facts).toContainText("驱动程序版本");
+  await expect(facts).toContainText("32.0.16.2147");
+  await expect(facts).toContainText("驱动程序日期");
+  await expect(facts).toContainText("2026-11-28");
+  await expect(facts).toContainText("DirectX 版本");
+  await expect(facts).toContainText("12 (FL 12.2)");
+  await expect(facts).toContainText("物理位置");
+  await expect(facts).toContainText("PCI bus 1, device 0, function 0");
+  await expect(facts).toContainText("为硬件保留的内存");
+  await expect(facts).toContainText("189.0 MB");
 });

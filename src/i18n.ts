@@ -130,7 +130,14 @@ const ZH: Record<string, string> = {
   Receive: "接收",
   Interface: "接口",
   "Dedicated GPU memory": "专用 GPU 内存",
+  "GPU memory": "GPU 内存",
   "Shared GPU memory": "共享 GPU 内存",
+  Temperature: "温度",
+  "Driver version": "驱动程序版本",
+  "Driver date": "驱动程序日期",
+  "DirectX version": "DirectX 版本",
+  "Physical location": "物理位置",
+  "Hardware reserved memory": "为硬件保留的内存",
 
   // Status values (processes, services, scopes, disk kinds)
   Running: "正在运行",

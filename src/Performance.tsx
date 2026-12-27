@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SystemStats } from "./types";
-import { formatGB, formatHz, formatRate, formatUptime } from "./format";
+import { formatGB, formatHz, formatRate, formatSize, formatUptime } from "./format";
 import { t, useT } from "./i18n";
 
 export const HISTORY_LEN = 60;
@@ -109,6 +109,15 @@ function StatBlock({ label, value }: { label: string; value: string }) {
     <div className="perf-stat">
       <span className="perf-stat-label">{label}</span>
       <span className="perf-stat-value">{value}</span>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="perf-fact">
+      <span className="perf-fact-label">{label}</span>
+      <span className="perf-fact-value">{value}</span>
     </div>
   );
 }
@@ -342,15 +351,35 @@ export default function PerformancePane({
                   maxLabel={formatGB(selectedGpu.memory_total)}
                 />
               </div>
-              <div className="perf-stat-grid">
+              <div className="perf-stat-grid perf-gpu-stats">
                 <StatBlock label={t("Utilization")} value={`${selectedGpu.utilization.toFixed(0)}%`} />
                 <StatBlock
                   label={t("Dedicated GPU memory")}
                   value={`${formatGB(selectedGpu.memory_used)}/${formatGB(selectedGpu.memory_total)}`}
                 />
                 <StatBlock
+                  label={t("GPU memory")}
+                  value={`${formatGB(selectedGpu.memory_used + selectedGpu.shared_memory_used)}/${formatGB(
+                    selectedGpu.memory_total + selectedGpu.shared_memory_total
+                  )}`}
+                />
+                <StatBlock
                   label={t("Shared GPU memory")}
                   value={`${formatGB(selectedGpu.shared_memory_used)}/${formatGB(selectedGpu.shared_memory_total)}`}
+                />
+                <StatBlock
+                  label={t("Temperature")}
+                  value={selectedGpu.temperature_c != null ? `${Math.round(selectedGpu.temperature_c)} °C` : "—"}
+                />
+              </div>
+              <div className="perf-facts">
+                <Fact label={t("Driver version")} value={selectedGpu.driver_version || "—"} />
+                <Fact label={t("Driver date")} value={selectedGpu.driver_date || "—"} />
+                <Fact label={t("DirectX version")} value={selectedGpu.directx_version || "—"} />
+                <Fact label={t("Physical location")} value={selectedGpu.location || "—"} />
+                <Fact
+                  label={t("Hardware reserved memory")}
+                  value={selectedGpu.reserved_memory > 0 ? formatSize(selectedGpu.reserved_memory) : "—"}
                 />
               </div>
             </>

@@ -37,12 +37,24 @@ export interface GpuInfo {
   utilization: number;
   /** Dedicated video memory in use, in bytes. */
   memory_used: number;
-  /** Dedicated video memory total, in bytes. */
+  /** Installed dedicated video memory, including hardware-reserved memory, in bytes. */
   memory_total: number;
+  /** Dedicated video memory reserved for hardware/firmware, in bytes. */
+  reserved_memory: number;
   /** Shared system memory in use, in bytes. */
   shared_memory_used: number;
   /** Shared system memory the adapter can use, in bytes. */
   shared_memory_total: number;
+  /** Graphics driver version, e.g. "32.0.16.2147"; empty when unavailable. */
+  driver_version: string;
+  /** Graphics driver date as YYYY-MM-DD; empty when unavailable. */
+  driver_date: string;
+  /** Direct3D feature level, e.g. "12 (FL 12.2)". */
+  directx_version: string;
+  /** Localized PCI location, e.g. "PCI bus 1, device 0, function 0". */
+  location: string;
+  /** Temperature in degrees Celsius, or null when the driver doesn't report one. */
+  temperature_c: number | null;
 }
 
 export interface SystemStats {
