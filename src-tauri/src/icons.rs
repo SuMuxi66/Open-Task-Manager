@@ -227,7 +227,7 @@ mod imp {
         if bmp.bmWidth != width || bmp.bmHeight != height {
             return None; // Combined XOR+AND masks of monochrome icons aren't colour icons.
         }
-        let stride = ((width as usize + 31) / 32) * 4;
+        let stride = (width as usize).div_ceil(32) * 4;
         let mut bits = vec![0u8; stride * height as usize];
         let mut bmi: BITMAPINFO = std::mem::zeroed();
         bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
