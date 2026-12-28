@@ -1,6 +1,14 @@
-import { useState } from "react";
-import type { SystemStats } from "./types";
-import { formatGB, formatHz, formatRate, formatSize, formatUptime } from "./format";
+import { useState, type ReactNode } from "react";
+import type { DiskInfo, NetworkInterface, SystemStats } from "./types";
+import {
+  formatCapacity,
+  formatDiskRate,
+  formatGB,
+  formatHz,
+  formatNetRate,
+  formatSize,
+  formatUptime,
+} from "./format";
 import { t, useT } from "./i18n";
 
 export const HISTORY_LEN = 60;
@@ -14,20 +22,41 @@ export interface GpuHistory {
   memory: number[];
 }
 
+export interface DiskHistory {
+  /** Active time percentage series. */
+  active: number[];
+  /** Read throughput in bytes/sec. */
+  read: number[];
+  /** Write throughput in bytes/sec. */
+  write: number[];
+}
+
+export interface NetHistory {
+  /** Receive throughput in bytes/sec. */
+  rx: number[];
+  /** Send throughput in bytes/sec. */
+  tx: number[];
+}
+
 export interface PerfHistory {
   cpu: number[];
   memory: number[];
-  disk: number[];
-  network: number[];
   /** One series per logical processor. */
   cores: number[][];
   /** Utilization and dedicated memory series per GPU, in adapter order. */
   gpus: GpuHistory[];
+  /** Per-disk active/read/write series, in `stats.disks` order. */
+  disks: DiskHistory[];
+  /** Per-interface receive/send series, in `stats.network_interfaces` order. */
+  nets: NetHistory[];
 }
 
-type BaseMetric = "cpu" | "memory" | "disk" | "network";
-type MetricKey = BaseMetric | `gpu:${number}`;
+type MetricKey = "cpu" | "memory" | `disk:${number}` | `net:${number}` | `gpu:${number}`;
 
+const CPU_COLOR = "#0ea5e9";
+const MEMORY_COLOR = "#8b5cf6";
+const DISK_COLOR = "#22c55e";
+const NET_COLOR = "#ec4899";
 const GPU_COLOR = "#14b8a6";
 
 function pathFor(data: number[], width: number, height: number, max: number): string {
@@ -44,6 +73,17 @@ function pathFor(data: number[], width: number, height: number, max: number): st
     .join(" ");
 }
 
+/** Rounds the top of a transfer-rate chart to a readable 1/2/5 x 10^n value. */
+function niceChartMax(values: number[], min: number): number {
+  const peak = Math.max(0, ...values);
+  if (peak <= 0) return min;
+  const raw = Math.max(peak * 1.2, min);
+  const exponent = Math.floor(Math.log10(raw));
+  const fraction = raw / 10 ** exponent;
+  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+  return nice * 10 ** exponent;
+}
+
 function Sparkline({ data, max, color }: { data: number[]; max: number; color: string }) {
   const width = 90;
   const height = 36;
@@ -54,6 +94,45 @@ function Sparkline({ data, max, color }: { data: number[]; max: number; color: s
       {area && <path d={area} fill={color} fillOpacity={0.18} stroke="none" />}
       {line && <path d={line} fill="none" stroke={color} strokeWidth={1.4} />}
     </svg>
+  );
+}
+
+function GridLines({ width, height, columns = false }: { width: number; height: number; columns?: boolean }) {
+  const rows = [0.25, 0.5, 0.75];
+  return (
+    <>
+      {rows.map((g) => (
+        <line key={`y${g}`} x1={0} x2={width} y1={height * g} y2={height * g} className="perf-grid-line" />
+      ))}
+      {columns &&
+        [0.2, 0.4, 0.6, 0.8].map((g) => (
+          <line key={`x${g}`} x1={width * g} x2={width * g} y1={0} y2={height} className="perf-grid-line" />
+        ))}
+    </>
+  );
+}
+
+function ChartFrame({
+  topLabel,
+  maxLabel,
+  children,
+}: {
+  topLabel: string;
+  maxLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="perf-chart-wrap">
+      <div className="perf-chart-axis-top">
+        <span>{topLabel}</span>
+        <span>{maxLabel}</span>
+      </div>
+      {children}
+      <div className="perf-chart-axis-bottom">
+        <span>{t("{seconds} seconds", { seconds: (HISTORY_LEN * POLL_MS) / 1000 })}</span>
+        <span>0</span>
+      </div>
+    </div>
   );
 }
 
@@ -74,33 +153,63 @@ function BigChart({
   const height = 260;
   const line = pathFor(data, width, height, max);
   const area = line ? `${line} L${width},${height} L0,${height} Z` : "";
-  const gridLines = [0.25, 0.5, 0.75];
 
   return (
-    <div className="perf-chart-wrap">
-      <div className="perf-chart-axis-top">
-        <span>{topLabel}</span>
-        <span>{maxLabel}</span>
-      </div>
+    <ChartFrame topLabel={topLabel} maxLabel={maxLabel}>
       <svg viewBox={`0 0 ${width} ${height}`} className="perf-chart" preserveAspectRatio="none">
-        {gridLines.map((g) => (
-          <line
-            key={g}
-            x1={0}
-            x2={width}
-            y1={height * g}
-            y2={height * g}
-            className="perf-grid-line"
-          />
-        ))}
+        <GridLines width={width} height={height} />
         {area && <path d={area} fill={color} fillOpacity={0.15} stroke="none" />}
         {line && <path d={line} fill="none" stroke={color} strokeWidth={2} />}
       </svg>
-      <div className="perf-chart-axis-bottom">
-        <span>{t("{seconds} seconds", { seconds: (HISTORY_LEN * POLL_MS) / 1000 })}</span>
-        <span>0</span>
-      </div>
-    </div>
+    </ChartFrame>
+  );
+}
+
+interface ChartSeries {
+  data: number[];
+  color: string;
+  fill?: boolean;
+  dashed?: boolean;
+}
+
+/** One chart with multiple overlaid series; used for disk read/write and Wi-Fi send/receive. */
+function DualChart({
+  series,
+  max,
+  topLabel,
+  maxLabel,
+}: {
+  series: ChartSeries[];
+  max: number;
+  topLabel: string;
+  maxLabel: string;
+}) {
+  const width = 900;
+  const height = 260;
+  return (
+    <ChartFrame topLabel={topLabel} maxLabel={maxLabel}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="perf-chart" preserveAspectRatio="none">
+        <GridLines width={width} height={height} />
+        {series.map((item, i) => {
+          const line = pathFor(item.data, width, height, max);
+          const area = item.fill && line ? `${line} L${width},${height} L0,${height} Z` : "";
+          return (
+            <g key={i}>
+              {area && <path d={area} fill={item.color} fillOpacity={0.15} stroke="none" />}
+              {line && (
+                <path
+                  d={line}
+                  fill="none"
+                  stroke={item.color}
+                  strokeWidth={2}
+                  strokeDasharray={item.dashed ? "5 4" : undefined}
+                />
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </ChartFrame>
   );
 }
 
@@ -119,8 +228,6 @@ function CoreChart({
   const height = 100;
   const line = pathFor(data, width, height, 100);
   const area = line ? `${line} L${width},${height} L0,${height} Z` : "";
-  const gridRows = [0.25, 0.5, 0.75];
-  const gridCols = [0.2, 0.4, 0.6, 0.8];
 
   return (
     <div className="perf-core-chart" title={`CPU ${index} · ${usage.toFixed(0)}%`}>
@@ -131,12 +238,7 @@ function CoreChart({
         role="img"
         aria-label={`CPU ${index} · ${usage.toFixed(0)}%`}
       >
-        {gridRows.map((g) => (
-          <line key={`y${g}`} x1={0} x2={width} y1={height * g} y2={height * g} className="perf-grid-line" />
-        ))}
-        {gridCols.map((g) => (
-          <line key={`x${g}`} y1={0} y2={height} x1={width * g} x2={width * g} className="perf-grid-line" />
-        ))}
+        <GridLines width={width} height={height} columns />
         {area && <path d={area} fill={color} fillOpacity={0.18} stroke="none" />}
         {line && <path d={line} fill="none" stroke={color} strokeWidth={1.5} />}
       </svg>
@@ -154,7 +256,7 @@ function StatBlock({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="perf-fact">
       <span className="perf-fact-label">{label}</span>
@@ -163,8 +265,35 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
+function SignalBars({ percent }: { percent: number }) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const active = Math.ceil((clamped / 100) * 5);
+  return (
+    <span className="signal-bars" role="img" aria-label={`${Math.round(clamped)}%`}>
+      {[1, 2, 3, 4, 5].map((level) => (
+        <span
+          key={level}
+          className={`signal-bar ${level <= active ? "active" : ""}`}
+          style={{ height: `${4 + level * 3}px` }}
+        />
+      ))}
+      <span className="signal-text">{Math.round(clamped)}%</span>
+    </span>
+  );
+}
+
 function formatCache(bytes: number): string {
   return bytes > 0 ? formatSize(bytes) : "—";
+}
+
+function diskLabel(disk: DiskInfo): string {
+  if (/^[A-Za-z]:/.test(disk.mount_point)) return disk.mount_point.slice(0, 2).toUpperCase();
+  return disk.mount_point || disk.name;
+}
+
+function networkTitle(net: NetworkInterface, fallback: string): string {
+  if (net.is_wifi) return "Wi-Fi";
+  return net.adapter_name || fallback;
 }
 
 export default function PerformancePane({
@@ -178,10 +307,14 @@ export default function PerformancePane({
   const [selected, setSelected] = useState<MetricKey>("cpu");
 
   const memPercent = stats ? (stats.used_memory / stats.total_memory) * 100 : 0;
-  const primaryDisk = stats?.disks[0];
-  const primaryNet = stats?.network_interfaces[0];
-  const maxNetwork = Math.max(1024 * 1024, ...history.network);
-  const maxDisk = Math.max(1024 * 1024, ...history.disk);
+  const disks = stats?.disks ?? [];
+  const networks = stats?.network_interfaces ?? [];
+
+  const diskTypeLabel = (disk: DiskInfo): string => {
+    const kind = disk.kind ? t(disk.kind) : "";
+    if (kind && disk.bus_type) return `${kind} (${disk.bus_type})`;
+    return kind || disk.bus_type || "—";
+  };
 
   const tiles: Array<{
     key: MetricKey;
@@ -197,7 +330,7 @@ export default function PerformancePane({
       subtitle: stats ? `${stats.cpu_usage.toFixed(0)}%  ${formatHz(stats.cpu_info.frequency_mhz)}` : "…",
       data: history.cpu,
       max: 100,
-      color: "#0ea5e9",
+      color: CPU_COLOR,
     },
     {
       key: "memory",
@@ -207,29 +340,36 @@ export default function PerformancePane({
         : "…",
       data: history.memory,
       max: 100,
-      color: "#8b5cf6",
-    },
-    {
-      key: "disk",
-      title: primaryDisk ? primaryDisk.name || t("Disk") : t("Disk"),
-      subtitle: stats
-        ? `${primaryDisk ? t(primaryDisk.kind) : ""}  ${stats.disk_active_percent.toFixed(0)}%`
-        : "…",
-      data: history.disk,
-      max: maxDisk,
-      color: "#22c55e",
-    },
-    {
-      key: "network",
-      title: t("Network"),
-      subtitle: stats
-        ? `${primaryNet?.name ?? ""} ${formatRate(stats.network_rx_bytes_per_sec + stats.network_tx_bytes_per_sec)}`
-        : "…",
-      data: history.network,
-      max: maxNetwork,
-      color: "#f59e0b",
+      color: MEMORY_COLOR,
     },
   ];
+
+  disks.forEach((disk, i) => {
+    tiles.push({
+      key: `disk:${i}`,
+      title: `${t("Disk")} ${i} (${diskLabel(disk)})`,
+      subtitle: `${diskTypeLabel(disk)}  ${disk.active_percent.toFixed(0)}%`,
+      data: history.disks[i]?.active ?? [],
+      max: 100,
+      color: DISK_COLOR,
+    });
+  });
+
+  networks.forEach((net, i) => {
+    const netHistory = history.nets[i];
+    const historyRx = netHistory?.rx ?? [];
+    const historyTx = netHistory?.tx ?? [];
+    const combined = historyRx.map((rx, j) => rx + (historyTx[j] ?? 0));
+    const totalRate = net.rx_bytes_per_sec + net.tx_bytes_per_sec;
+    tiles.push({
+      key: `net:${i}`,
+      title: networkTitle(net, t("Network")),
+      subtitle: `${net.adapter_name || net.name}  ${formatNetRate(totalRate)}`,
+      data: combined,
+      max: niceChartMax([...combined, totalRate], 10_000),
+      color: NET_COLOR,
+    });
+  });
 
   (stats?.gpus ?? []).forEach((gpu, i) => {
     tiles.push({
@@ -247,7 +387,36 @@ export default function PerformancePane({
   const gpuIndex = activeKey.startsWith("gpu:") ? Number(activeKey.slice("gpu:".length)) : null;
   const selectedGpu = gpuIndex !== null ? stats?.gpus[gpuIndex] : undefined;
   const selectedGpuHistory = gpuIndex !== null ? history.gpus[gpuIndex] : undefined;
+  const diskIndex = activeKey.startsWith("disk:") ? Number(activeKey.slice("disk:".length)) : null;
+  const selectedDisk = diskIndex !== null ? stats?.disks[diskIndex] : undefined;
+  const selectedDiskHistory = diskIndex !== null ? history.disks[diskIndex] : undefined;
+  const netIndex = activeKey.startsWith("net:") ? Number(activeKey.slice("net:".length)) : null;
+  const selectedNet = netIndex !== null ? stats?.network_interfaces[netIndex] : undefined;
+  const selectedNetHistory = netIndex !== null ? history.nets[netIndex] : undefined;
   const memDetails = stats?.memory_details;
+
+  const maxDiskRate = selectedDisk
+    ? niceChartMax(
+        [
+          ...(selectedDiskHistory?.read ?? []),
+          ...(selectedDiskHistory?.write ?? []),
+          selectedDisk.read_bytes_per_sec,
+          selectedDisk.write_bytes_per_sec,
+        ],
+        100 * 1024,
+      )
+    : 100 * 1024;
+  const maxNetRate = selectedNet
+    ? niceChartMax(
+        [
+          ...(selectedNetHistory?.rx ?? []),
+          ...(selectedNetHistory?.tx ?? []),
+          selectedNet.rx_bytes_per_sec,
+          selectedNet.tx_bytes_per_sec,
+        ],
+        10_000,
+      )
+    : 10_000;
 
   return (
     <div className="perf-pane">
@@ -276,6 +445,12 @@ export default function PerformancePane({
           <div className="perf-detail-header">
             <h2>{activeTile.title}</h2>
             {activeKey === "cpu" && stats && <span className="perf-detail-model">{stats.cpu_info.brand}</span>}
+            {selectedDisk && (
+              <span className="perf-detail-model">{selectedDisk.model || selectedDisk.bus_type}</span>
+            )}
+            {selectedNet && (
+              <span className="perf-detail-model">{selectedNet.description || selectedNet.adapter_name}</span>
+            )}
             {selectedGpu && <span className="perf-detail-model">{selectedGpu.name}</span>}
           </div>
 
@@ -284,7 +459,7 @@ export default function PerformancePane({
               {/* Compact per-core graphs first, like Windows Task Manager; summary below. */}
               <div className="perf-core-grid">
                 {(stats?.cpu_cores ?? []).map((usage, i) => (
-                  <CoreChart key={i} index={i} usage={usage} data={history.cores[i] ?? []} color="#0ea5e9" />
+                  <CoreChart key={i} index={i} usage={usage} data={history.cores[i] ?? []} color={CPU_COLOR} />
                 ))}
               </div>
               <div className="cpu-summary">
@@ -297,7 +472,7 @@ export default function PerformancePane({
                   <StatBlock label={t("Up time")} value={stats ? formatUptime(stats.uptime_secs) : "…"} />
                 </div>
                 {stats && (
-                  <div className="perf-facts cpu-specs">
+                  <div className="perf-facts detail-specs cpu-specs">
                     <Fact
                       label={t("Base speed")}
                       value={
@@ -326,7 +501,13 @@ export default function PerformancePane({
 
           {activeKey === "memory" && (
             <>
-              <BigChart data={history.memory} max={100} color="#8b5cf6" topLabel={t("% Utilization")} maxLabel="100%" />
+              <BigChart
+                data={history.memory}
+                max={100}
+                color={MEMORY_COLOR}
+                topLabel={t("% Utilization")}
+                maxLabel="100%"
+              />
               <div className="perf-stat-grid perf-memory-stats">
                 <StatBlock label={t("In use")} value={stats ? formatGB(stats.used_memory) : "…"} />
                 <StatBlock
@@ -382,53 +563,96 @@ export default function PerformancePane({
             </>
           )}
 
-          {activeKey === "disk" && (
+          {selectedDisk && (
             <>
-              <BigChart
-                data={history.disk}
-                max={maxDisk}
-                color="#22c55e"
-                topLabel={t("Activity")}
-                maxLabel={formatRate(maxDisk)}
-              />
-              <div className="perf-stat-grid">
-                <StatBlock
-                  label={t("Active time")}
-                  value={stats ? `${stats.disk_active_percent.toFixed(0)}%` : "…"}
+              <div className="perf-chart-stack disk-chart-stack">
+                <BigChart
+                  data={selectedDiskHistory?.active ?? []}
+                  max={100}
+                  color={DISK_COLOR}
+                  topLabel={`${t("Active time")} ${selectedDisk.active_percent.toFixed(0)}%`}
+                  maxLabel="100%"
                 />
-                <StatBlock label={t("Throughput")} value={stats ? formatRate(stats.disk_bytes_per_sec) : "…"} />
-                <StatBlock label={t("Read")} value={stats ? formatRate(stats.disk_read_bytes_per_sec) : "…"} />
-                <StatBlock label={t("Write")} value={stats ? formatRate(stats.disk_write_bytes_per_sec) : "…"} />
-                <StatBlock label={t("Type")} value={primaryDisk ? t(primaryDisk.kind) : "…"} />
-                <StatBlock label={t("Mount point")} value={primaryDisk?.mount_point ?? "…"} />
-                <StatBlock label={t("Capacity")} value={primaryDisk ? formatGB(primaryDisk.total_bytes) : "…"} />
-                <StatBlock
-                  label={t("Available")}
-                  value={primaryDisk ? formatGB(primaryDisk.available_bytes) : "…"}
+                <DualChart
+                  series={[
+                    { data: selectedDiskHistory?.read ?? [], color: DISK_COLOR, fill: true },
+                    { data: selectedDiskHistory?.write ?? [], color: DISK_COLOR, dashed: true },
+                  ]}
+                  max={maxDiskRate}
+                  topLabel={t("Disk transfer rate")}
+                  maxLabel={formatDiskRate(maxDiskRate)}
                 />
+              </div>
+              <div className="disk-summary">
+                <div className="disk-metrics">
+                  <StatBlock
+                    label={t("Active time")}
+                    value={`${selectedDisk.active_percent.toFixed(0)}%`}
+                  />
+                  <StatBlock
+                    label={t("Average response time")}
+                    value={`${selectedDisk.response_time_ms.toFixed(1)} ms`}
+                  />
+                  <div className="disk-rate read">
+                    <StatBlock label={t("Read speed")} value={formatDiskRate(selectedDisk.read_bytes_per_sec)} />
+                  </div>
+                  <div className="disk-rate write">
+                    <StatBlock label={t("Write speed")} value={formatDiskRate(selectedDisk.write_bytes_per_sec)} />
+                  </div>
+                </div>
+                <div className="perf-facts detail-specs disk-specs">
+                  <Fact label={t("Capacity")} value={formatCapacity(selectedDisk.total_bytes)} />
+                  <Fact label={t("Formatted")} value={formatCapacity(selectedDisk.total_bytes)} />
+                  <Fact label={t("System disk")} value={t(selectedDisk.is_system ? "Yes" : "No")} />
+                  <Fact label={t("Page file")} value={t(selectedDisk.has_page_file ? "Yes" : "No")} />
+                  <Fact label={t("Type")} value={diskTypeLabel(selectedDisk)} />
+                </div>
               </div>
             </>
           )}
 
-          {activeKey === "network" && (
+          {selectedNet && (
             <>
-              <BigChart
-                data={history.network}
-                max={maxNetwork}
-                color="#f59e0b"
+              <DualChart
+                series={[
+                  { data: selectedNetHistory?.rx ?? [], color: NET_COLOR, fill: true },
+                  { data: selectedNetHistory?.tx ?? [], color: NET_COLOR, dashed: true },
+                ]}
+                max={maxNetRate}
                 topLabel={t("Throughput")}
-                maxLabel={formatRate(maxNetwork)}
+                maxLabel={formatNetRate(maxNetRate)}
               />
-              <div className="perf-stat-grid">
-                <StatBlock
-                  label={t("Send")}
-                  value={stats ? formatRate(stats.network_tx_bytes_per_sec) : "…"}
-                />
-                <StatBlock
-                  label={t("Receive")}
-                  value={stats ? formatRate(stats.network_rx_bytes_per_sec) : "…"}
-                />
-                <StatBlock label={t("Interface")} value={primaryNet?.name ?? "…"} />
+              <div className="net-summary">
+                <div className="net-metrics">
+                  <div className="net-rate tx">
+                    <StatBlock label={t("Send")} value={formatNetRate(selectedNet.tx_bytes_per_sec)} />
+                  </div>
+                  <div className="net-rate rx">
+                    <StatBlock label={t("Receive")} value={formatNetRate(selectedNet.rx_bytes_per_sec)} />
+                  </div>
+                </div>
+                <div className="perf-facts detail-specs net-specs">
+                  <Fact label={t("Adapter name")} value={selectedNet.adapter_name || selectedNet.name || "—"} />
+                  {selectedNet.is_wifi && <Fact label="SSID" value={selectedNet.ssid || "—"} />}
+                  <Fact
+                    label={t("Connection type")}
+                    value={selectedNet.connection_type ? t(selectedNet.connection_type) : "—"}
+                  />
+                  <Fact label={t("IPv4 address")} value={selectedNet.ipv4 || "—"} />
+                  <Fact label={t("IPv6 address")} value={selectedNet.ipv6 || "—"} />
+                  {selectedNet.is_wifi && (
+                    <Fact
+                      label={t("Signal strength")}
+                      value={
+                        selectedNet.signal_percent != null ? (
+                          <SignalBars percent={selectedNet.signal_percent} />
+                        ) : (
+                          "—"
+                        )
+                      }
+                    />
+                  )}
+                </div>
               </div>
             </>
           )}

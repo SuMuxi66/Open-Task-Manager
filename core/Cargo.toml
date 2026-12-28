@@ -27,5 +27,17 @@ windows = { version = "0.62", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
 ] }
-windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem", "Win32_System_Performance", "Win32_System_Services"] }
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Performance",
+    "Win32_System_Services",
+] }
 winreg = "0.56"

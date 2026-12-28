@@ -16,6 +16,33 @@ export function formatRate(bytesPerSec: number): string {
   return `${mbps.toFixed(1)} MB/s`;
 }
 
+/** Disk transfer rates, with Task Manager-like adaptive units (integer KB/s, then MB/s). */
+export function formatDiskRate(bytesPerSec: number): string {
+  const kb = bytesPerSec / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB/s`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1)} MB/s`;
+  return `${(mb / 1024).toFixed(1)} GB/s`;
+}
+
+/** Network throughput in bits per second, like Task Manager's Wi-Fi/Ethernet charts. */
+export function formatNetRate(bytesPerSec: number): string {
+  const bits = Math.max(0, bytesPerSec) * 8;
+  if (bits < 1000) return `${bits.toFixed(0)} bps`;
+  const kbps = bits / 1000;
+  if (kbps < 1000) return `${kbps.toFixed(1)} Kbps`;
+  const mbps = kbps / 1000;
+  if (mbps < 1000) return `${mbps.toFixed(1)} Mbps`;
+  return `${(mbps / 1000).toFixed(2)} Gbps`;
+}
+
+/** Whole-gigabyte capacities such as Task Manager's "477 GB". */
+export function formatCapacity(bytes: number): string {
+  const gb = bytes / 1024 / 1024 / 1024;
+  if (gb >= 1) return `${Math.round(gb)} GB`;
+  return formatSize(bytes);
+}
+
 export function formatHz(mhz: number): string {
   if (mhz <= 0) return "—";
   if (mhz >= 1000) return `${(mhz / 1000).toFixed(2)} GHz`;

@@ -55,13 +55,35 @@ export interface DiskInfo {
   name: string;
   mount_point: string;
   kind: string;
+  /** Drive model, e.g. "SKHynix_HFS512GEJ9X115N". */
+  model: string;
+  /** Bus type, e.g. "NVMe" or "SATA"; empty when unavailable. */
+  bus_type: string;
+  is_system: boolean;
+  has_page_file: boolean;
   total_bytes: number;
   available_bytes: number;
   active_percent: number;
+  read_bytes_per_sec: number;
+  write_bytes_per_sec: number;
+  /** Average response time per I/O request in milliseconds. */
+  response_time_ms: number;
 }
 
 export interface NetworkInterface {
   name: string;
+  /** Hardware description, e.g. "Intel(R) Wi-Fi 6 AX201 160MHz". */
+  description: string;
+  /** Connection name shown by Windows, e.g. "WLAN". */
+  adapter_name: string;
+  is_wifi: boolean;
+  is_up: boolean;
+  /** "802.11ax", "Ethernet", etc.; empty when unavailable. */
+  connection_type: string;
+  ssid: string;
+  ipv4: string;
+  ipv6: string;
+  signal_percent: number | null;
   rx_bytes_per_sec: number;
   tx_bytes_per_sec: number;
 }

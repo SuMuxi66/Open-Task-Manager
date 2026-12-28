@@ -9,6 +9,8 @@ use sysinfo::{DiskKind, Disks, Networks, Pid, ProcessRefreshKind, System, Update
 
 mod disk_usage;
 #[cfg(windows)]
+mod disk_net;
+#[cfg(windows)]
 mod gpu;
 #[cfg(windows)]
 mod publisher;
@@ -109,14 +111,39 @@ pub struct DiskInfo {
     pub name: String,
     pub mount_point: String,
     pub kind: String,
+    /// Drive model reported by the storage device, e.g. "SKHynix_HFS512GEJ9X115N".
+    pub model: String,
+    /// Bus/interface type, e.g. "NVMe", "SATA", "USB"; empty when unavailable.
+    pub bus_type: String,
+    /// True for the volume that holds the running Windows installation.
+    pub is_system: bool,
+    /// True when a page file lives on this volume.
+    pub has_page_file: bool,
     pub total_bytes: u64,
     pub available_bytes: u64,
     pub active_percent: f64,
+    pub read_bytes_per_sec: f64,
+    pub write_bytes_per_sec: f64,
+    /// Average time per I/O request in milliseconds (Task Manager's "Average response time").
+    pub response_time_ms: f64,
 }
 
 #[derive(Serialize, Clone)]
 pub struct NetworkInterface {
     pub name: String,
+    /// Hardware description, e.g. "Intel(R) Wi-Fi 6 AX201 160MHz".
+    pub description: String,
+    /// Connection name shown by Windows, e.g. "WLAN" or "Ethernet".
+    pub adapter_name: String,
+    pub is_wifi: bool,
+    pub is_up: bool,
+    /// "802.11ax", "802.11ac", "Ethernet", etc.; empty when unavailable.
+    pub connection_type: String,
+    pub ssid: String,
+    pub ipv4: String,
+    pub ipv6: String,
+    /// Wi-Fi signal quality 0-100; `None` for wired adapters or when unavailable.
+    pub signal_percent: Option<u32>,
     pub rx_bytes_per_sec: f64,
     pub tx_bytes_per_sec: f64,
 }
@@ -311,6 +338,9 @@ pub struct Monitor {
     /// CPU/memory hardware details and memory counters.
     #[cfg(windows)]
     sys_details: sys_details::SystemDetails,
+    /// Disk hardware/PDH details and physical network adapter/Wi-Fi details.
+    #[cfg(windows)]
+    disk_net: disk_net::DiskNetMonitor,
 }
 
 /// How often `snapshot()` re-reads the list of user accounts.
@@ -358,6 +388,8 @@ impl Monitor {
             gpu: gpu::GpuMonitor::new(),
             #[cfg(windows)]
             sys_details: sys_details::SystemDetails::new(),
+            #[cfg(windows)]
+            disk_net: disk_net::DiskNetMonitor::new(),
         })
     }
 
@@ -378,6 +410,8 @@ impl Monitor {
             gpu,
             #[cfg(windows)]
             sys_details,
+            #[cfg(windows)]
+            disk_net,
         } = self;
 
         let now = Instant::now();
@@ -474,17 +508,26 @@ impl Monitor {
             (rx + data.received(), tx + data.transmitted())
         });
 
-        let network_interfaces = networks
+        let mut network_interfaces = networks
             .iter()
             .map(|(name, data)| NetworkInterface {
                 name: name.to_string_lossy().to_string(),
+                description: String::new(),
+                adapter_name: String::new(),
+                is_wifi: false,
+                is_up: true,
+                connection_type: String::new(),
+                ssid: String::new(),
+                ipv4: String::new(),
+                ipv6: String::new(),
+                signal_percent: None,
                 rx_bytes_per_sec: data.received() as f64 / elapsed,
                 tx_bytes_per_sec: data.transmitted() as f64 / elapsed,
             })
-            .collect();
+            .collect::<Vec<_>>();
 
         let current_io_ticks = read_disk_io_ticks();
-        let disk_list: Vec<DiskInfo> = disks
+        let mut disk_list: Vec<DiskInfo> = disks
             .iter()
             .map(|d| {
                 let name = d.name().to_string_lossy().to_string();
@@ -499,17 +542,27 @@ impl Monitor {
                     name,
                     mount_point: d.mount_point().to_string_lossy().to_string(),
                     kind: disk_kind_name(d.kind()),
+                    model: String::new(),
+                    bus_type: String::new(),
+                    is_system: false,
+                    has_page_file: false,
                     total_bytes: d.total_space(),
                     available_bytes: d.available_space(),
                     active_percent,
+                    read_bytes_per_sec: 0.0,
+                    write_bytes_per_sec: 0.0,
+                    response_time_ms: 0.0,
                 }
             })
             .collect();
+        disk_list.sort_by_key(|d| d.mount_point.to_ascii_lowercase());
+        #[cfg(windows)]
+        disk_net.apply(&mut disk_list, &mut network_interfaces);
         *disk_io_prev = current_io_ticks;
 
         let disk_active_percent = disk_list
             .iter()
-            .find(|d| d.mount_point == "/")
+            .find(|d| d.is_system || d.mount_point == "/")
             .or_else(|| disk_list.first())
             .map(|d| d.active_percent)
             .unwrap_or(0.0);

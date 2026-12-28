@@ -67,7 +67,7 @@ function App() {
   const [filter, setFilter] = useState("");
   const processView = useProcessTableState();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [history, setHistory] = useState<PerfHistory>({ cpu: [], memory: [], disk: [], network: [], cores: [], gpus: [] });
+  const [history, setHistory] = useState<PerfHistory>({ cpu: [], memory: [], cores: [], gpus: [], disks: [], nets: [] });
   const [appHistory, setAppHistory] = useState<AppHistoryEntry[]>([]);
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
   const [diskOpened, setDiskOpened] = useState(false);
@@ -92,11 +92,15 @@ function App() {
             ...prev.memory,
             (snapshot.stats.used_memory / snapshot.stats.total_memory) * 100,
           ].slice(-HISTORY_LEN),
-          disk: [...prev.disk, snapshot.stats.disk_bytes_per_sec].slice(-HISTORY_LEN),
-          network: [
-            ...prev.network,
-            snapshot.stats.network_rx_bytes_per_sec + snapshot.stats.network_tx_bytes_per_sec,
-          ].slice(-HISTORY_LEN),
+          disks: snapshot.stats.disks.map((disk, i) => ({
+            active: [...(prev.disks[i]?.active ?? []), disk.active_percent].slice(-HISTORY_LEN),
+            read: [...(prev.disks[i]?.read ?? []), disk.read_bytes_per_sec].slice(-HISTORY_LEN),
+            write: [...(prev.disks[i]?.write ?? []), disk.write_bytes_per_sec].slice(-HISTORY_LEN),
+          })),
+          nets: snapshot.stats.network_interfaces.map((net, i) => ({
+            rx: [...(prev.nets[i]?.rx ?? []), net.rx_bytes_per_sec].slice(-HISTORY_LEN),
+            tx: [...(prev.nets[i]?.tx ?? []), net.tx_bytes_per_sec].slice(-HISTORY_LEN),
+          })),
           gpus: snapshot.stats.gpus.map((gpu, i) => ({
             usage: [...(prev.gpus[i]?.usage ?? []), gpu.utilization].slice(-HISTORY_LEN),
             memory: [...(prev.gpus[i]?.memory ?? []), gpu.memory_used].slice(-HISTORY_LEN),

@@ -981,7 +981,7 @@ body {
   white-space: nowrap;
 }
 
-.cpu-specs.perf-facts {
+.detail-specs.perf-facts {
   flex: 0 0 228px;
   display: grid;
   grid-template-columns: 1fr;
@@ -991,7 +991,7 @@ body {
   border-top: none;
 }
 
-.cpu-specs .perf-fact {
+.detail-specs .perf-fact {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 8px;
@@ -1000,19 +1000,109 @@ body {
   line-height: 1.45;
 }
 
-.cpu-specs .perf-fact-value {
+.detail-specs .perf-fact-value {
   text-align: left;
   white-space: nowrap;
   overflow-wrap: normal;
 }
 
+.disk-summary,
+.net-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  margin-top: 14px;
+}
+
+.disk-metrics {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 20px;
+}
+
+.disk-metrics .perf-stat,
+.net-metrics .perf-stat {
+  gap: 1px;
+}
+
+.disk-metrics .perf-stat-value,
+.net-metrics .perf-stat-value {
+  font-size: 21px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.disk-rate {
+  padding-left: 10px;
+  border-left: 3px solid #22c55e;
+}
+
+.disk-rate.write {
+  border-left-style: dashed;
+}
+
+.disk-specs.perf-facts {
+  flex: 0 0 228px;
+}
+
+.net-metrics {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.net-rate {
+  padding-left: 10px;
+  border-left: 3px solid #ec4899;
+}
+
+.net-rate.tx {
+  border-left-style: dashed;
+}
+
+.net-specs.perf-facts {
+  flex: 0 0 310px;
+}
+
+.net-specs .perf-fact {
+  grid-template-columns: 86px minmax(0, 1fr);
+}
+
+.signal-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  vertical-align: middle;
+}
+
+.signal-bar {
+  display: inline-block;
+  width: 4px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.signal-bar.active {
+  background: #f59e0b;
+}
+
+.signal-text {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* Narrow windows: put the specs under the headline numbers instead of squeezing both. */
 @media (max-width: 1020px) {
-  .cpu-summary {
+  .cpu-summary,
+  .disk-summary,
+  .net-summary {
     flex-wrap: wrap;
   }
 
-  .cpu-specs.perf-facts {
+  .detail-specs.perf-facts {
     flex: 1 1 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 24px;
