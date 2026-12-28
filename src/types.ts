@@ -11,9 +11,44 @@ export interface ProcessInfo {
 
 export interface CpuInfo {
   brand: string;
+  /** Current clock speed in MHz. */
   frequency_mhz: number;
   physical_cores: number;
   logical_cores: number;
+  /** System-wide thread count. */
+  threads: number;
+  /** System-wide open kernel handles. */
+  handles: number;
+  /** Nominal base clock in MHz; 0 when unavailable. */
+  base_frequency_mhz: number;
+  /** Physical processor packages; 0 when unavailable. */
+  sockets: number;
+  virtualization: boolean;
+  hypervisor: boolean;
+  /** Total L1/L2/L3 cache sizes in bytes; 0 when unavailable. */
+  l1_cache_bytes: number;
+  l2_cache_bytes: number;
+  l3_cache_bytes: number;
+}
+
+export interface MemoryDetails {
+  /** System-wide committed memory and commit limit (RAM + page file), in bytes. */
+  committed: number;
+  commit_limit: number;
+  /** Standby plus modified page list bytes (Task Manager's Cached). */
+  cached: number;
+  paged_pool: number;
+  nonpaged_pool: number;
+  /** Installed physical memory, including hardware-reserved memory, in bytes. */
+  installed: number;
+  /** Installed minus usable memory, in bytes. */
+  reserved: number;
+  /** Configured memory speed in MT/s; 0 when unavailable. */
+  speed_mts: number;
+  slots_used: number;
+  slots_total: number;
+  /** e.g. "DIMM" or "SODIMM"; empty when unavailable. */
+  form_factor: string;
 }
 
 export interface DiskInfo {
@@ -65,6 +100,7 @@ export interface SystemStats {
   used_memory: number;
   total_swap: number;
   used_swap: number;
+  memory_details: MemoryDetails;
   disk_bytes_per_sec: number;
   disk_read_bytes_per_sec: number;
   disk_write_bytes_per_sec: number;

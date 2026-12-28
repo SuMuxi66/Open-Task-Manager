@@ -8,7 +8,9 @@
 
 use crate::app::{App, Tab, HISTORY_LEN};
 use crate::ui;
-use otm_core::{AppHistoryEntry, CpuInfo, DiskInfo, NetworkInterface, ProcessInfo, SystemStats};
+use otm_core::{
+    AppHistoryEntry, CpuInfo, DiskInfo, MemoryDetails, NetworkInterface, ProcessInfo, SystemStats,
+};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier};
@@ -89,6 +91,7 @@ fn demo_app() -> App {
         used_memory: 12 * GB + 700 * MB,
         total_swap: 8 * GB,
         used_swap: 0,
+        memory_details: MemoryDetails::default(),
         disk_bytes_per_sec: 2.3 * MB as f64,
         disk_read_bytes_per_sec: 1.6 * MB as f64,
         disk_write_bytes_per_sec: 0.7 * MB as f64,
@@ -102,6 +105,15 @@ fn demo_app() -> App {
             frequency_mhz: 3400,
             physical_cores: 12,
             logical_cores: 16,
+            threads: 0,
+            handles: 0,
+            base_frequency_mhz: 0,
+            sockets: 0,
+            virtualization: false,
+            hypervisor: false,
+            l1_cache_bytes: 0,
+            l2_cache_bytes: 0,
+            l3_cache_bytes: 0,
         },
         disks: vec![
             DiskInfo {

@@ -104,6 +104,47 @@ function BigChart({
   );
 }
 
+function CoreChart({
+  index,
+  usage,
+  data,
+  color,
+}: {
+  index: number;
+  usage: number;
+  data: number[];
+  color: string;
+}) {
+  const width = 180;
+  const height = 100;
+  const line = pathFor(data, width, height, 100);
+  const area = line ? `${line} L${width},${height} L0,${height} Z` : "";
+  const gridRows = [0.25, 0.5, 0.75];
+  const gridCols = [0.2, 0.4, 0.6, 0.8];
+
+  return (
+    <div className="perf-core-chart" title={`CPU ${index} · ${usage.toFixed(0)}%`}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="perf-chart"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`CPU ${index} · ${usage.toFixed(0)}%`}
+      >
+        {gridRows.map((g) => (
+          <line key={`y${g}`} x1={0} x2={width} y1={height * g} y2={height * g} className="perf-grid-line" />
+        ))}
+        {gridCols.map((g) => (
+          <line key={`x${g}`} y1={0} y2={height} x1={width * g} x2={width * g} className="perf-grid-line" />
+        ))}
+        {area && <path d={area} fill={color} fillOpacity={0.18} stroke="none" />}
+        {line && <path d={line} fill="none" stroke={color} strokeWidth={1.5} />}
+      </svg>
+      <span className="perf-core-label">CPU {index}</span>
+    </div>
+  );
+}
+
 function StatBlock({ label, value }: { label: string; value: string }) {
   return (
     <div className="perf-stat">
@@ -120,6 +161,10 @@ function Fact({ label, value }: { label: string; value: string }) {
       <span className="perf-fact-value">{value}</span>
     </div>
   );
+}
+
+function formatCache(bytes: number): string {
+  return bytes > 0 ? formatSize(bytes) : "—";
 }
 
 export default function PerformancePane({
@@ -202,6 +247,7 @@ export default function PerformancePane({
   const gpuIndex = activeKey.startsWith("gpu:") ? Number(activeKey.slice("gpu:".length)) : null;
   const selectedGpu = gpuIndex !== null ? stats?.gpus[gpuIndex] : undefined;
   const selectedGpuHistory = gpuIndex !== null ? history.gpus[gpuIndex] : undefined;
+  const memDetails = stats?.memory_details;
 
   return (
     <div className="perf-pane">
@@ -235,32 +281,45 @@ export default function PerformancePane({
 
           {activeKey === "cpu" && (
             <>
-              {/* One graph per logical processor; the total is in the CPU tile and Utilization below. */}
+              {/* Compact per-core graphs first, like Windows Task Manager; summary below. */}
               <div className="perf-core-grid">
                 {(stats?.cpu_cores ?? []).map((usage, i) => (
-                  <BigChart
-                    key={i}
-                    data={history.cores[i] ?? []}
-                    max={100}
-                    color="#0ea5e9"
-                    topLabel={`CPU ${i} · ${usage.toFixed(0)}%`}
-                    maxLabel="100%"
-                  />
+                  <CoreChart key={i} index={i} usage={usage} data={history.cores[i] ?? []} color="#0ea5e9" />
                 ))}
               </div>
-              <div className="perf-stat-grid">
-                <StatBlock label={t("Utilization")} value={stats ? `${stats.cpu_usage.toFixed(0)}%` : "…"} />
-                <StatBlock label={t("Speed")} value={stats ? formatHz(stats.cpu_info.frequency_mhz) : "…"} />
-                <StatBlock label={t("Processes")} value={stats ? String(stats.process_count) : "…"} />
-                <StatBlock
-                  label={t("Cores")}
-                  value={stats ? t("{count} physical", { count: stats.cpu_info.physical_cores }) : "…"}
-                />
-                <StatBlock
-                  label={t("Logical processors")}
-                  value={stats ? String(stats.cpu_info.logical_cores) : "…"}
-                />
-                <StatBlock label={t("Up time")} value={stats ? formatUptime(stats.uptime_secs) : "…"} />
+              <div className="cpu-summary">
+                <div className="perf-stat-grid cpu-metrics">
+                  <StatBlock label={t("Utilization")} value={stats ? `${stats.cpu_usage.toFixed(0)}%` : "…"} />
+                  <StatBlock label={t("Speed")} value={stats ? formatHz(stats.cpu_info.frequency_mhz) : "…"} />
+                  <StatBlock label={t("Processes")} value={stats ? String(stats.process_count) : "…"} />
+                  <StatBlock label={t("Threads")} value={stats ? String(stats.cpu_info.threads) : "…"} />
+                  <StatBlock label={t("Handles")} value={stats ? String(stats.cpu_info.handles) : "…"} />
+                  <StatBlock label={t("Up time")} value={stats ? formatUptime(stats.uptime_secs) : "…"} />
+                </div>
+                {stats && (
+                  <div className="perf-facts cpu-specs">
+                    <Fact
+                      label={t("Base speed")}
+                      value={
+                        stats.cpu_info.base_frequency_mhz > 0 ? formatHz(stats.cpu_info.base_frequency_mhz) : "—"
+                      }
+                    />
+                    <Fact
+                      label={t("Sockets")}
+                      value={stats.cpu_info.sockets > 0 ? String(stats.cpu_info.sockets) : "—"}
+                    />
+                    <Fact label={t("Cores")} value={String(stats.cpu_info.physical_cores)} />
+                    <Fact label={t("Logical processors")} value={String(stats.cpu_info.logical_cores)} />
+                    <Fact
+                      label={t("Virtualization")}
+                      value={t(stats.cpu_info.virtualization ? "Enabled" : "Disabled")}
+                    />
+                    <Fact label={t("Hypervisor")} value={t(stats.cpu_info.hypervisor ? "Yes" : "No")} />
+                    <Fact label={t("L1 cache")} value={formatCache(stats.cpu_info.l1_cache_bytes)} />
+                    <Fact label={t("L2 cache")} value={formatCache(stats.cpu_info.l2_cache_bytes)} />
+                    <Fact label={t("L3 cache")} value={formatCache(stats.cpu_info.l3_cache_bytes)} />
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -268,17 +327,58 @@ export default function PerformancePane({
           {activeKey === "memory" && (
             <>
               <BigChart data={history.memory} max={100} color="#8b5cf6" topLabel={t("% Utilization")} maxLabel="100%" />
-              <div className="perf-stat-grid">
+              <div className="perf-stat-grid perf-memory-stats">
                 <StatBlock label={t("In use")} value={stats ? formatGB(stats.used_memory) : "…"} />
-                <StatBlock label={t("Total")} value={stats ? formatGB(stats.total_memory) : "…"} />
                 <StatBlock
                   label={t("Available")}
                   value={stats ? formatGB(stats.total_memory - stats.used_memory) : "…"}
                 />
+                <StatBlock
+                  label={t("Committed")}
+                  value={
+                    memDetails && memDetails.committed > 0 && memDetails.commit_limit > 0
+                      ? `${formatGB(memDetails.committed)}/${formatGB(memDetails.commit_limit)}`
+                      : "…"
+                  }
+                />
+                <StatBlock
+                  label={t("Cached")}
+                  value={memDetails && memDetails.cached > 0 ? formatGB(memDetails.cached) : "—"}
+                />
+                <StatBlock
+                  label={t("Paged pool")}
+                  value={memDetails && memDetails.paged_pool > 0 ? formatGB(memDetails.paged_pool) : "—"}
+                />
+                <StatBlock
+                  label={t("Non-paged pool")}
+                  value={memDetails && memDetails.nonpaged_pool > 0 ? formatGB(memDetails.nonpaged_pool) : "—"}
+                />
+                <StatBlock label={t("Total")} value={stats ? formatGB(stats.total_memory) : "…"} />
                 <StatBlock label={t("Swap used")} value={stats ? formatGB(stats.used_swap) : "…"} />
                 <StatBlock label={t("Swap total")} value={stats ? formatGB(stats.total_swap) : "…"} />
                 <StatBlock label={t("Utilization")} value={stats ? `${memPercent.toFixed(0)}%` : "…"} />
               </div>
+              {memDetails && (
+                <div className="perf-facts">
+                  <Fact
+                    label={t("Speed")}
+                    value={memDetails.speed_mts > 0 ? `${memDetails.speed_mts} MT/s` : "—"}
+                  />
+                  <Fact
+                    label={t("Slots used")}
+                    value={
+                      memDetails.slots_total > 0
+                        ? `${memDetails.slots_used} / ${memDetails.slots_total}`
+                        : "—"
+                    }
+                  />
+                  <Fact label={t("Form factor")} value={memDetails.form_factor || "—"} />
+                  <Fact
+                    label={t("Hardware reserved memory")}
+                    value={memDetails.installed > 0 ? formatSize(memDetails.reserved) : "—"}
+                  />
+                </div>
+              )}
             </>
           )}
 

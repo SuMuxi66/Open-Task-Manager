@@ -16,6 +16,8 @@ mod publisher;
 mod services;
 #[cfg(windows)]
 mod startup;
+#[cfg(windows)]
+mod sys_details;
 pub use disk_usage::{home_dir, scan_disk_usage, DiskNode, DiskScan, ExtensionStat, NodeKind, ScanProgress};
 
 #[cfg(target_os = "linux")]
@@ -57,9 +59,49 @@ pub struct ProcessInfo {
 #[derive(Serialize, Clone)]
 pub struct CpuInfo {
     pub brand: String,
+    /// Current clock speed reported by the OS.
     pub frequency_mhz: u64,
     pub physical_cores: usize,
     pub logical_cores: usize,
+    /// System-wide thread count, like Task Manager's Threads. Windows only; 0 elsewhere.
+    pub threads: u32,
+    /// System-wide open kernel handles, like Task Manager's Handles. Windows only; 0 elsewhere.
+    pub handles: u32,
+    /// Nominal base clock in MHz; 0 when unavailable.
+    pub base_frequency_mhz: u64,
+    /// Physical processor packages (sockets); 0 when unavailable.
+    pub sockets: u32,
+    /// Hardware virtualization enabled in firmware (VT-x / AMD-V / ARM EL2).
+    pub virtualization: bool,
+    /// A hypervisor is running underneath the OS.
+    pub hypervisor: bool,
+    /// Total L1, L2 and L3 cache sizes in bytes; 0 when unavailable.
+    pub l1_cache_bytes: u64,
+    pub l2_cache_bytes: u64,
+    pub l3_cache_bytes: u64,
+}
+
+#[derive(Serialize, Clone, Default)]
+pub struct MemoryDetails {
+    /// System-wide committed memory and commit limit (RAM + page file), in bytes.
+    pub committed: u64,
+    pub commit_limit: u64,
+    /// Standby plus modified page list bytes, i.e. Task Manager's Cached.
+    pub cached: u64,
+    /// Kernel paged and non-paged pool bytes.
+    pub paged_pool: u64,
+    pub nonpaged_pool: u64,
+    /// Installed physical memory (including memory reserved for hardware), in bytes.
+    pub installed: u64,
+    /// Installed memory minus usable memory, reserved for hardware/firmware.
+    pub reserved: u64,
+    /// Configured memory speed in MT/s; 0 when unavailable.
+    pub speed_mts: u32,
+    /// Populated and total DIMM slots; 0 when unavailable.
+    pub slots_used: u32,
+    pub slots_total: u32,
+    /// Form factor of the populated modules, e.g. "DIMM" or "SODIMM".
+    pub form_factor: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -116,6 +158,7 @@ pub struct SystemStats {
     pub used_memory: u64,
     pub total_swap: u64,
     pub used_swap: u64,
+    pub memory_details: MemoryDetails,
     /// Read plus written bytes per second, all processes.
     pub disk_bytes_per_sec: f64,
     pub disk_read_bytes_per_sec: f64,
@@ -265,6 +308,9 @@ pub struct Monitor {
     /// GPU performance counters and adapter descriptions.
     #[cfg(windows)]
     gpu: gpu::GpuMonitor,
+    /// CPU/memory hardware details and memory counters.
+    #[cfg(windows)]
+    sys_details: sys_details::SystemDetails,
 }
 
 /// How often `snapshot()` re-reads the list of user accounts.
@@ -310,6 +356,8 @@ impl Monitor {
             publishers: HashMap::new(),
             #[cfg(windows)]
             gpu: gpu::GpuMonitor::new(),
+            #[cfg(windows)]
+            sys_details: sys_details::SystemDetails::new(),
         })
     }
 
@@ -328,6 +376,8 @@ impl Monitor {
             publishers,
             #[cfg(windows)]
             gpu,
+            #[cfg(windows)]
+            sys_details,
         } = self;
 
         let now = Instant::now();
@@ -340,6 +390,8 @@ impl Monitor {
         let gpus = gpu.sample(sys.total_memory());
         #[cfg(not(windows))]
         let gpus = Vec::new();
+        #[cfg(windows)]
+        let sys_counters = sys_details.sample(sys.total_memory());
         // sysinfo's plain `refresh_processes` also reads every thread of every process on Linux
         // (`with_tasks`), which this list then drops; skipping them halves the cost of a snapshot.
         sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, process_refresh_kind());
@@ -463,7 +515,7 @@ impl Monitor {
             .unwrap_or(0.0);
 
         let cpus = sys.cpus();
-        let cpu_info = CpuInfo {
+        let mut cpu_info = CpuInfo {
             brand: cpus
                 .first()
                 .map(|c| c.brand().trim().to_string())
@@ -471,7 +523,22 @@ impl Monitor {
             frequency_mhz: cpus.first().map(|c| c.frequency()).unwrap_or(0),
             physical_cores: System::physical_core_count().unwrap_or(0),
             logical_cores: cpus.len(),
+            threads: 0,
+            handles: 0,
+            base_frequency_mhz: 0,
+            sockets: 0,
+            virtualization: false,
+            hypervisor: false,
+            l1_cache_bytes: 0,
+            l2_cache_bytes: 0,
+            l3_cache_bytes: 0,
         };
+        #[cfg(windows)]
+        sys_details.apply_cpu_details(&mut cpu_info, sys_counters.threads, sys_counters.handles);
+        #[cfg(windows)]
+        let memory_details = sys_counters.memory;
+        #[cfg(not(windows))]
+        let memory_details = MemoryDetails { installed: sys.total_memory(), ..Default::default() };
 
         let process_count = processes.len();
         Snapshot {
@@ -484,6 +551,7 @@ impl Monitor {
                 used_memory: sys.used_memory(),
                 total_swap: sys.total_swap(),
                 used_swap: sys.used_swap(),
+                memory_details,
                 disk_bytes_per_sec: total_disk_bytes,
                 disk_read_bytes_per_sec: total_disk_read,
                 disk_write_bytes_per_sec: total_disk_written,

@@ -863,6 +863,17 @@ body {
   white-space: nowrap;
 }
 
+.perf-memory-stats {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 16px;
+  margin-top: 16px;
+}
+
+.perf-memory-stats .perf-stat-value {
+  font-size: 17px;
+  white-space: nowrap;
+}
+
 .perf-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -907,19 +918,105 @@ body {
 
 .perf-core-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 5px;
+}
+
+.perf-core-chart {
+  position: relative;
+  height: 62px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  overflow: hidden;
 }
 
 .perf-core-grid .perf-chart {
-  height: 150px;
+  width: 100%;
+  height: 100%;
 }
 
 /* The charts are stretched to fit, which would otherwise thin or thicken their lines unevenly. */
 .perf-core-grid .perf-chart path,
 .perf-core-grid .perf-chart line {
   vector-effect: non-scaling-stroke;
+}
+
+.perf-core-chart .perf-grid-line {
+  stroke-width: 0.5;
+}
+
+.perf-core-label {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--text-muted);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.cpu-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  margin-top: 14px;
+}
+
+.cpu-metrics.perf-stat-grid {
+  flex: 1 1 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin-top: 0;
+}
+
+.cpu-metrics .perf-stat {
+  gap: 1px;
+}
+
+.cpu-metrics .perf-stat-value {
+  font-size: 21px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.cpu-specs.perf-facts {
+  flex: 0 0 228px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.cpu-specs .perf-fact {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.cpu-specs .perf-fact-value {
+  text-align: left;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* Narrow windows: put the specs under the headline numbers instead of squeezing both. */
+@media (max-width: 1020px) {
+  .cpu-summary {
+    flex-wrap: wrap;
+  }
+
+  .cpu-specs.perf-facts {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
 }
 
 .perf-stat-label {
