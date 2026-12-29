@@ -24,8 +24,12 @@
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-> The app UI speaks English and Simplified Chinese: it follows the system language on first
-> launch, and Settings has a language switch. 界面支持中英文，见 [README.zh-CN.md](README.zh-CN.md)。
+> **Chinese-enhanced fork**: this branch (`wip/zh-cn-full` of
+> [SuMuxi66/Open-Task-Manager](https://github.com/SuMuxi66/Open-Task-Manager)) adds a full
+> Simplified Chinese UI, real Windows process icons, Task Manager-style performance details for
+> CPU / memory / disk / Wi-Fi / GPU, a Settings page (theme, accent color, density, default page,
+> refresh interval), and the performance graph right-click menu with real kernel times.
+> 中文说明与更新内容见 [README.zh-CN.md](README.zh-CN.md)。上游官方安装包不包含这些改动。
 
 ---
 
@@ -35,6 +39,45 @@
   <img src="docs/screenshot-performance.png" width="80%" alt="Performance tab: live CPU/Memory/Disk/Network charts" />
   <br />
   <img src="docs/screenshot-terminal.png" width="80%" alt="otm, the terminal UI, showing the Processes tab" />
+</p>
+
+## 中文版更新 — Fork additions
+
+This branch starts from the upstream project and focuses on a complete Simplified Chinese
+experience plus Windows Task Manager-level performance details:
+
+- **Simplified Chinese everywhere**: desktop app and `otm` terminal UI, context menus, settings
+  and dialogs; follows the system language on first launch and can be switched in Settings.
+- **Real Windows process icons**: extracts each executable's 32×32 system icon (cached by path
+  as a PNG `data:` URL), falling back to built-in brand icons / letter tiles when unavailable.
+- **Performance page details**:
+  - **CPU**: compact per-logical-processor graph grid; overall utilization view; utilization,
+    speed, processes, threads, handles, uptime; base speed, sockets, cores, logical processors,
+    virtualization, hypervisor and L1/L2/L3 caches.
+  - **CPU right-click menu** (Task Manager style): `Change graph to (H)` (overall utilization /
+    logical processors), `Show kernel times (K)` with real kernel time collected from PDH
+    `\Processor(*)\% Privileged Time`, `Graph summary view (W)`, `View (V)` to jump between
+    resources, and `Copy (C)` / `Ctrl+C`. Double-clicking a chart also toggles the summary view.
+  - **Memory**: committed / commit limit, cached, paged / non-paged pool, speed (MT/s), slots,
+    form factor and hardware-reserved memory.
+  - **Disk**: one tile per disk with model, bus type, system disk / page file, capacity,
+    active-time and read/write charts, response time and read/write speeds.
+  - **Wi-Fi / network**: adapter name and description, SSID, 802.11 type, IPv4 / IPv6, signal
+    strength, send/receive throughput chart; virtual and disconnected adapters are filtered out.
+  - **GPU**: utilization and dedicated-memory history, dedicated/shared GPU memory, temperature,
+    driver version and date, DirectX feature level, PCI location and hardware-reserved memory.
+- **Settings page**: language, theme (system / light / dark), accent color (blue, green, purple,
+  pink, orange), interface density (standard / compact), default startup page and refresh
+  interval (1 / 1.5 / 3 / 5 seconds). Settings apply instantly and persist locally; graph history
+  spans adapt to the refresh interval.
+- **Quality**: 74 Playwright tests plus the Rust workspace test suite and Clippy pass.
+
+<p align="center">
+  <img src="docs/zh-CN/context-menu.png" width="49%" alt="CPU graph right-click menu with kernel time overlay" />
+  <img src="docs/zh-CN/gpu-detail.png" width="49%" alt="GPU detail pane in Simplified Chinese" />
+  <br />
+  <img src="docs/zh-CN/disk-detail.png" width="49%" alt="Disk detail pane in Simplified Chinese" />
+  <img src="docs/zh-CN/settings.png" width="49%" alt="Settings page: theme, accent color, density, default page and refresh interval" />
 </p>
 
 ## What it is
@@ -162,16 +205,48 @@ cargo install --locked --git https://github.com/sabaoongfx/Open-Task-Manager otm
 - **Search, sort, and select**: filter the list by name, sort any column
   (Name/PID/CPU/Memory/Disk), click a row to select it.
 - **Right-click to end a task**: a context menu on every row and expanded sub-row.
+- **Real process icons (Windows)**: each process shows the icon embedded in its executable
+  (extracted through the shell icon API and cached by executable path), with the built-in brand
+  icon / letter tile as fallback.
 - **Efficiency mode**: a compact row-height toggle for scanning long lists.
 - **Heat-mapped CPU/Disk cells**: busier processes get a subtly stronger highlight,
   scaled relative to the busiest process currently visible.
 
 ### Performance
 
-- Four tiles (**CPU, Memory, Disk, Network**), each with a live sparkline.
-- A larger detail chart per metric with a 60-second rolling history, sampled every 1.5s.
-- Real hardware info: CPU brand/frequency/core counts, per-disk capacity and type,
-  network interface throughput.
+- **Dynamic resource tiles**: CPU, Memory, one tile per real disk, Wi-Fi / network adapters and
+  detected GPUs, each with a live sparkline and current reading.
+- **CPU**: compact per-logical-processor graphs (as in Windows Task Manager), plus overall
+  utilization, speed, processes, threads, handles, uptime, base speed, sockets, cores, logical
+  processors, virtualization, hypervisor and L1/L2/L3 cache details. Right-click the graph for
+  `Change graph to` (overall utilization / logical processors), `Show kernel times` (real kernel
+  time via PDH `\Processor(*)\% Privileged Time`), `Graph summary view`, `View` and `Copy`.
+  Double-clicking a chart toggles the graph summary view.
+- **Memory**: utilization chart and in-use / available / committed / cached / paged pool /
+  non-paged pool / swap metrics, plus speed (MT/s), slots, form factor and hardware-reserved
+  memory.
+- **Disk**: per-disk activity-time chart and read/write throughput chart, with active time,
+  average response time, read/write speed, model, bus type, capacity, system-disk and page-file
+  flags.
+- **Wi-Fi / network**: send/receive throughput chart with adapter name and description, SSID,
+  connection type (e.g. `802.11ax`), IPv4 / IPv6 addresses and signal strength bars + percentage.
+- **GPU**: utilization and dedicated GPU memory charts, dedicated/shared GPU memory, temperature,
+  driver version and date, DirectX feature level, physical location and hardware-reserved memory.
+- **Rolling history**: 60 samples by default, sampled every 1.5 seconds; changing the refresh
+  interval in Settings rescales the chart time axis automatically.
+- **Context menu & copy**: the performance right-click menu works in both English and Simplified
+  Chinese; `Copy` / `Ctrl+C` copies the current detail pane text to the clipboard.
+
+### Settings
+
+- Language: Simplified Chinese / English.
+- Theme: follow system / light / dark.
+- Accent color: blue, green, purple, pink or orange.
+- Interface density: standard / compact.
+- Default page on startup: Processes / Performance / Details.
+- Refresh interval: 1, 1.5, 3 or 5 seconds.
+
+All settings take effect immediately and are persisted in local storage.
 
 ### Details & Users
 
@@ -253,8 +328,8 @@ On Startup apps and Services it's read-only: there's no enable/disable or start/
 | Build tool     | Vite                                             |
 | Desktop shell  | [Tauri 2](https://tauri.app)                     |
 | Terminal UI    | [ratatui](https://ratatui.rs) + crossterm        |
-| System data    | Rust + [`sysinfo`](https://crates.io/crates/sysinfo) |
-| Testing        | [Playwright](https://playwright.dev), `cargo test` |
+| System data    | Rust + [`sysinfo`](https://crates.io/crates/sysinfo); on Windows also native APIs (DXGI, PDH, SetupAPI, D3DKMT, IP Helper, Native Wi-Fi) |
+| Testing        | [Playwright](https://playwright.dev), `cargo test`, Clippy |
 | Linux packages | Signed apt (`reprepro`) and pacman (`repo-add`) repos on GitHub Pages |
 
 The frontend also runs standalone in a regular browser (`npm run dev`) against a
@@ -317,14 +392,20 @@ Installers land in `target/release/bundle/`. The Linux `.deb` and `.rpm` also co
 ### Run the test suites
 
 ```bash
-npx playwright test        # frontend, in a browser against mock data
-cargo test --workspace     # Rust: otm-core, plus otm rendered against live data
+npx playwright test        # frontend, in a browser against mock data (74 tests)
+cargo test --workspace     # Rust: otm-core, Tauri shell and otm
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 The Playwright suite (`tests/`) drives the app in a browser against the mock data
 backend, covering tab navigation, the process table (grouping, search, sort, the
-context menu, efficiency mode), and the performance charts. The Rust tests cover the
-backend and render every `otm` tab through ratatui's test backend.
+context menu, efficiency mode), app history, startup apps and services, users, disk usage,
+the Settings page (theme, accent color, density, default page, refresh interval and Chinese
+translations), and the performance charts — including the CPU graph right-click menu
+(overall/logical view switch, kernel time overlay, graph summary view, View submenu, Copy and
+Chinese labels). The Rust tests cover the backend (including real executable icon extraction and
+the Windows GPU / CPU / memory / disk / network collectors) and render every `otm` tab through
+ratatui's test backend.
 
 ### Releasing
 
@@ -342,24 +423,36 @@ backend and render every `otm` tab through ratatui's test backend.
 
 ```
 src/                  React frontend
-  App.tsx             Main app shell: sidebar, tabs, process table, context menu
-  App.css             All styling (design tokens in :root, light/dark aware)
-  Performance.tsx      Performance tab: tiles, sparklines, the big chart
+  App.tsx             Main app shell: sidebar, tabs, polling, context menu
+  App.css             All styling (design tokens in :root, light/dark, accent colors, density)
+  i18n.ts             English/Simplified Chinese dictionary and language switch
+  preferences.ts      Persisted theme / accent / density / default page / refresh settings
+  Settings.tsx        Settings page: language, appearance, density, default page, refresh interval
+  Performance.tsx     Performance tab: resource tiles, CPU/memory/disk/Wi-Fi/GPU detail,
+                      graph context menu and kernel-time overlay
   DiskUsage.tsx       Disk usage tab: folder tree, extension list, cushion treemap
+  ContextMenu.tsx     Shared context menu component
+  processIcons.ts     Process icon fetching and caching (system icon first)
   mockData.ts         Deterministic mock snapshot used outside Tauri
-  types.ts            Shared TypeScript types for the snapshot/process data
+  types.ts            Shared TypeScript types for snapshots, processes and hardware details
   icons.tsx, appIcons.tsx   UI icons + per-app brand icon matching
 
-core/                 otm-core: all system data collection (sysinfo, systemctl,
-                      autostart entries, disk usage scans), shared by the desktop app and the TUI
+core/                 otm-core: all system data collection, shared by the desktop app and the TUI
+  src/lib.rs          Monitor::snapshot(), cross-platform process/network/disk data
+  src/gpu.rs          Windows GPU collection (DXGI / PDH / SetupAPI / D3D12 / D3DKMT temperature)
+  src/sys_details.rs  Windows CPU and memory details, kernel time via PDH
+  src/disk_net.rs     Windows disk model/activity/response time and Wi-Fi adapter details
+  src/disk_usage.rs   Disk usage scans (rayon)
+  src/services.rs, src/startup.rs   Services and autostart entries
 
 src-tauri/            Tauri shell
   src/lib.rs          Thin #[tauri::command] wrappers around otm-core
+  src/icons.rs        Windows executable icon extraction (SHGetFileInfoW + GDI + PNG)
   tauri.conf.json     Window size, bundle config
 
-tui/                  otm: the terminal UI (ratatui + crossterm)
+tui/                  otm: the terminal UI (ratatui + crossterm), localized in Simplified Chinese
 
-tests/                Playwright end-to-end tests
+tests/                Playwright end-to-end tests (including settings.spec.ts)
 
 packaging/            Linux packaging: AUR PKGBUILDs, apt repo config,
                       pacman repo script, desktop entry
@@ -367,22 +460,34 @@ packaging/            Linux packaging: AUR PKGBUILDs, apt repo config,
 
 website/              The static site at otm.sabaoon.dev, which embeds a real
                       build of the app and real otm renders
-docs/                 README screenshots
+docs/                 README screenshots; docs/zh-CN/ for the Chinese-enhanced UI
 ```
 
 ## How it talks to the OS
 
-The frontend polls a single Tauri command, `get_snapshot`, every 1.5 seconds; `otm` calls
-the same `otm-core` function (`Monitor::snapshot()`) directly on the same interval. Each
-snapshot:
+The frontend polls a single Tauri command, `get_snapshot`, at the configured refresh interval
+(1.5 seconds by default); `otm` calls the same `otm-core` function (`Monitor::snapshot()`)
+directly on the same interval. Each snapshot:
 
 1. Refreshes CPU, memory, process, disk and network state via `sysinfo`.
 2. Computes per-process disk I/O rate and system-wide network throughput from the
    delta since the last poll.
-3. Serializes it all into one JSON snapshot the frontend renders directly (`otm` uses the
+3. On Windows, adds data from native APIs:
+   - **GPU**: DXGI enumeration and memory usage, PDH utilization, SetupAPI driver
+     version/date, D3D12 feature level, and D3DKMT temperature;
+   - **CPU / memory**: `GetPerformanceInfo`, PDH `\Memory\*` and
+     `\Processor(*)\% Privileged Time` (kernel time), registry, CPUID and SMBIOS hardware facts;
+   - **Disk**: `IOCTL_STORAGE_QUERY_PROPERTY` for model/bus type and PDH counters for
+     active time, read/write throughput and average response time;
+   - **Wi-Fi / network**: IP Helper `GetAdaptersAddresses` and Native Wi-Fi for adapter
+     description, SSID, 802.11 type, IP addresses and signal quality;
+   - **Process icons**: `SHGetFileInfoW` extracts the executable's 32×32 icon and caches it as PNG.
+4. Serializes it all into one JSON snapshot the frontend renders directly (`otm` uses the
    Rust structs as-is).
 
-Ending a task calls a second command, `kill_process`, with a PID.
+Ending a task calls a second command, `kill_process`, with a PID. Process icons are fetched in a
+batch through `get_process_icons`, with built-in brand icons / letter tiles as fallback when an
+executable has no readable icon.
 
 The Disk usage tab calls `scan_disk` once per scan. `otm-core` walks the folder in parallel
 (rayon), then folds items smaller than 1/10,000 of the total into one "N smaller items"
