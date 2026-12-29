@@ -765,6 +765,89 @@ body {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  position: relative;
+}
+
+.perf-pane.summary-view .perf-layout {
+  gap: 0;
+}
+
+.perf-pane.summary-view .perf-detail {
+  padding-right: 0;
+}
+
+.perf-core-caption {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+
+.perf-toast {
+  position: absolute;
+  right: 16px;
+  top: 12px;
+  z-index: 1100;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.context-menu.perf-context-menu {
+  min-width: 210px;
+  padding: 4px;
+  user-select: none;
+}
+
+.perf-menu-group {
+  position: relative;
+}
+
+.perf-menu-parent {
+  justify-content: space-between;
+}
+
+.perf-menu-label {
+  flex: 1;
+}
+
+.perf-menu-arrow,
+.perf-menu-shortcut {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.perf-menu-check {
+  justify-content: flex-start;
+}
+
+.perf-menu-checkmark {
+  display: inline-block;
+  width: 14px;
+  flex: 0 0 14px;
+  font-size: 12px;
+  line-height: 1;
+  text-align: center;
+}
+
+.perf-context-submenu {
+  position: absolute;
+  left: 100%;
+  top: -4px;
+  z-index: 1001;
+  min-width: 170px;
+  max-height: 340px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  padding: 4px;
 }
 
 .perf-layout {
@@ -967,12 +1050,12 @@ body {
 .perf-core-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 
 .perf-core-chart {
   position: relative;
-  height: 62px;
+  height: 56px;
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--bg-elevated);

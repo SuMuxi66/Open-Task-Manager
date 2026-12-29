@@ -181,6 +181,10 @@ pub struct SystemStats {
     pub cpu_usage: f32,
     /// Utilization of each logical processor, 0-100, in CPU order.
     pub cpu_cores: Vec<f32>,
+    /// System-wide kernel (privileged) CPU percentage, 0-100. Windows only; 0 elsewhere.
+    pub cpu_kernel_percent: f32,
+    /// Kernel percentage per logical processor, 0-100, in CPU order. Windows only.
+    pub cpu_kernel_cores: Vec<f32>,
     pub total_memory: u64,
     pub used_memory: u64,
     pub total_swap: u64,
@@ -425,7 +429,7 @@ impl Monitor {
         #[cfg(not(windows))]
         let gpus = Vec::new();
         #[cfg(windows)]
-        let sys_counters = sys_details.sample(sys.total_memory());
+        let sys_counters = sys_details.sample(sys.total_memory(), sys.cpus().len());
         // sysinfo's plain `refresh_processes` also reads every thread of every process on Linux
         // (`with_tasks`), which this list then drops; skipping them halves the cost of a snapshot.
         sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, process_refresh_kind());
@@ -589,6 +593,14 @@ impl Monitor {
         #[cfg(windows)]
         sys_details.apply_cpu_details(&mut cpu_info, sys_counters.threads, sys_counters.handles);
         #[cfg(windows)]
+        let cpu_kernel_percent = sys_counters.cpu_kernel_percent as f32;
+        #[cfg(windows)]
+        let cpu_kernel_cores: Vec<f32> = sys_counters.cpu_kernel_cores.iter().map(|&v| v as f32).collect();
+        #[cfg(not(windows))]
+        let cpu_kernel_percent = 0.0;
+        #[cfg(not(windows))]
+        let cpu_kernel_cores: Vec<f32> = vec![0.0; cpus.len()];
+        #[cfg(windows)]
         let memory_details = sys_counters.memory;
         #[cfg(not(windows))]
         let memory_details = MemoryDetails { installed: sys.total_memory(), ..Default::default() };
@@ -600,6 +612,8 @@ impl Monitor {
             stats: SystemStats {
                 cpu_usage: sys.global_cpu_usage(),
                 cpu_cores: cpus.iter().map(|c| c.usage()).collect(),
+                cpu_kernel_percent,
+                cpu_kernel_cores,
                 total_memory: sys.total_memory(),
                 used_memory: sys.used_memory(),
                 total_swap: sys.total_swap(),

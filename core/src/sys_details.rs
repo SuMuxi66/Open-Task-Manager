@@ -17,8 +17,9 @@ use windows::Win32::System::SystemInformation::{
 };
 use windows::Win32::System::Threading::{IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED};
 use windows_sys::Win32::System::Performance::{
-    PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
-    PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_VALID_DATA, PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
+    PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
+    PdhGetFormattedCounterValue, PdhOpenQueryW, PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_VALID_DATA,
+    PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA,
 };
 use winreg::enums::HKEY_LOCAL_MACHINE;
 use winreg::RegKey;
@@ -101,7 +102,114 @@ impl MemoryQuery {
     }
 }
 
-/// Static hardware facts plus the reusable PDH query for cached memory.
+/// Wildcard PDH query for `\Processor(*)\% Privileged Time`: the `_Total` instance and one
+/// instance per logical processor, which is what Task Manager overlays as "kernel time".
+struct KernelQuery {
+    query: PDH_HQUERY,
+    counter: PDH_HCOUNTER,
+}
+
+impl Drop for KernelQuery {
+    fn drop(&mut self) {
+        if !self.query.is_null() {
+            // SAFETY: the handle was returned by PdhOpenQueryW and is closed exactly once here.
+            unsafe { PdhCloseQuery(self.query) };
+        }
+    }
+}
+
+// SAFETY: the handles belong to the owning `Monitor`, which is guarded by a mutex, so only one
+// thread uses the PDH query at a time.
+unsafe impl Send for KernelQuery {}
+
+impl KernelQuery {
+    fn new() -> Self {
+        let mut query: PDH_HQUERY = ptr::null_mut();
+        let mut counter: PDH_HCOUNTER = ptr::null_mut();
+        // SAFETY: `query` and `counter` are valid out-pointers; the path is NUL-terminated and
+        // alive for the call.
+        unsafe {
+            if PdhOpenQueryW(ptr::null(), 0, &mut query) == 0 {
+                let path = wide(r"\Processor(*)\% Privileged Time");
+                if PdhAddEnglishCounterW(query, path.as_ptr(), 0, &mut counter) != 0 || counter.is_null() {
+                    counter = ptr::null_mut();
+                }
+                // Prime the query so the first sample already has a rate.
+                PdhCollectQueryData(query);
+            }
+        }
+        Self { query, counter }
+    }
+
+    /// Returns the system-wide kernel percentage and one value per logical processor.
+    fn sample(&self, logical_cores: usize) -> (f64, Vec<f64>) {
+        let mut per_core = vec![0.0; logical_cores];
+        if self.query.is_null() || self.counter.is_null() {
+            return (0.0, per_core);
+        }
+        // SAFETY: the query is open and the counter belongs to it.
+        if unsafe { PdhCollectQueryData(self.query) } != 0 {
+            return (0.0, per_core);
+        }
+        let mut size = 0u32;
+        let mut count = 0u32;
+        // SAFETY: a null buffer with zero size asks PDH for the required buffer size.
+        let status = unsafe {
+            PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, ptr::null_mut())
+        };
+        if status != PDH_MORE_DATA || size == 0 || count == 0 {
+            return (0.0, per_core);
+        }
+        // PDH_FMT_COUNTERVALUE_ITEM_W contains 16-byte-aligned pointers, so keep the buffer as
+        // u64 words rather than bytes.
+        let words = (size as usize).div_ceil(size_of::<u64>());
+        let mut buffer = vec![0u64; words];
+        // SAFETY: `buffer` is at least `size` bytes and `count`/`size` were reported by PDH.
+        let status = unsafe {
+            PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut size,
+                &mut count,
+                buffer.as_mut_ptr().cast(),
+            )
+        };
+        if status != 0 || count == 0 {
+            return (0.0, per_core);
+        }
+        let mut total = 0.0;
+        // SAFETY: PDH filled `count` items into `buffer`.
+        let items = unsafe {
+            std::slice::from_raw_parts(
+                buffer.as_ptr().cast::<windows_sys::Win32::System::Performance::PDH_FMT_COUNTERVALUE_ITEM_W>(),
+                count as usize,
+            )
+        };
+        for item in items {
+            if item.FmtValue.CStatus != PDH_CSTATUS_VALID_DATA && item.FmtValue.CStatus != PDH_CSTATUS_NEW_DATA {
+                continue;
+            }
+            // SAFETY: PDH_FMT_DOUBLE was requested, so the double member is active.
+            let value = unsafe { item.FmtValue.Anonymous.doubleValue };
+            if !value.is_finite() {
+                continue;
+            }
+            let value = value.clamp(0.0, 100.0);
+            // PDH instance names are NUL-terminated wide strings.
+            let name = wide_ptr_to_string(item.szName);
+            if name.eq_ignore_ascii_case("_total") {
+                total = value;
+            } else if let Ok(index) = name.parse::<usize>() {
+                if let Some(slot) = per_core.get_mut(index) {
+                    *slot = value;
+                }
+            }
+        }
+        (total, per_core)
+    }
+}
+
+/// Static hardware facts plus the reusable PDH queries for cached memory and kernel time.
 pub struct SystemDetails {
     base_frequency_mhz: u64,
     sockets: u32,
@@ -116,6 +224,7 @@ pub struct SystemDetails {
     memory_slots_total: u32,
     memory_form_factor: String,
     memory_query: MemoryQuery,
+    kernel_query: KernelQuery,
 }
 
 /// Per-snapshot values collected alongside the static hardware facts.
@@ -123,6 +232,10 @@ pub struct Counters {
     pub threads: u32,
     pub handles: u32,
     pub memory: MemoryDetails,
+    /// System-wide kernel (privileged) CPU percentage, 0-100.
+    pub cpu_kernel_percent: f64,
+    /// Kernel percentage per logical processor, 0-100, in CPU order.
+    pub cpu_kernel_cores: Vec<f64>,
 }
 
 impl SystemDetails {
@@ -155,6 +268,7 @@ impl SystemDetails {
             memory_slots_total,
             memory_form_factor,
             memory_query: MemoryQuery::new(),
+            kernel_query: KernelQuery::new(),
         }
     }
 
@@ -170,7 +284,8 @@ impl SystemDetails {
         cpu.l3_cache_bytes = self.l3_cache_bytes;
     }
 
-    pub fn sample(&self, system_memory: u64) -> Counters {
+    pub fn sample(&self, system_memory: u64, logical_cores: usize) -> Counters {
+        let (cpu_kernel_percent, cpu_kernel_cores) = self.kernel_query.sample(logical_cores);
         let mut perf = PERFORMANCE_INFORMATION {
             cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
             ..Default::default()
@@ -208,6 +323,8 @@ impl SystemDetails {
                 slots_total: self.memory_slots_total,
                 form_factor: self.memory_form_factor.clone(),
             },
+            cpu_kernel_percent,
+            cpu_kernel_cores,
         }
     }
 }
@@ -426,6 +543,20 @@ fn physically_installed_memory() -> u64 {
     } else {
         0
     }
+}
+
+/// Reads a NUL-terminated UTF-16 string returned by Windows.
+fn wide_ptr_to_string(ptr: *const u16) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    let mut len = 0;
+    // SAFETY: the caller guarantees `ptr` points to a NUL-terminated wide string.
+    while unsafe { *ptr.add(len) } != 0 {
+        len += 1;
+    }
+    // SAFETY: the loop found the terminator within `len` elements.
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) })
 }
 
 fn wide(text: &str) -> Vec<u16> {

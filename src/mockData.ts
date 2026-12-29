@@ -119,14 +119,20 @@ export function mockSnapshot(): Snapshot {
 
   const totalDisk = processes.reduce((sum, p) => sum + p.disk_bytes_per_sec, 0);
   const gpuLoad = Math.min(100, Math.max(0, 22 + Math.sin(Date.now() / 4000) * 10 + Math.random() * 8));
+  const coreUsages = Array.from({ length: MOCK_LOGICAL_CORES }, (_, i) =>
+    Math.min(100, Math.max(0, cpu + (Math.sin(i * 1.7) * 18) + (Math.random() - 0.5) * 12))
+  );
+  const kernelUsage = Math.min(100, Math.max(0, cpu * 0.24 + Math.random() * 2));
 
   return {
     processes,
     app_history,
     stats: {
       cpu_usage: cpu,
-      cpu_cores: Array.from({ length: MOCK_LOGICAL_CORES }, (_, i) =>
-        Math.min(100, Math.max(0, cpu + (Math.sin(i * 1.7) * 18) + (Math.random() - 0.5) * 12))
+      cpu_cores: coreUsages,
+      cpu_kernel_percent: kernelUsage,
+      cpu_kernel_cores: coreUsages.map((usage, i) =>
+        Math.min(usage, Math.max(0, usage * 0.3 + Math.sin(i * 0.9) * 2 + Math.random()))
       ),
       total_memory: totalMemory,
       used_memory: usedMemory,

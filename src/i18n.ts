@@ -283,6 +283,18 @@ const ZH: Record<string, string> = {
   "1.5 seconds": "1.5 秒",
   "3 seconds": "3 秒",
   "5 seconds": "5 秒",
+
+  // Performance graph context menu
+  "Performance graph menu": "性能图表菜单",
+  "Change graph to (H)": "将图形更改为(H)",
+  "Overall utilization": "总体利用率",
+  "Show kernel times (K)": "显示内核时间(K)",
+  "Graph summary view (W)": "图形摘要视图(W)",
+  "View (V)": "查看(V)",
+  "Copy (C)": "复制(C)",
+  "{seconds} seconds utilization %": "{seconds} 秒内的利用率 %",
+  "Right-click or double-click to exit graph summary view": "右键或双击退出图形摘要视图",
+  "Copied to clipboard": "已复制到剪贴板",
 };
 
 /**

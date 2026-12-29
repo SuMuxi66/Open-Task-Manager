@@ -70,7 +70,7 @@ function App() {
   const [filter, setFilter] = useState("");
   const processView = useProcessTableState();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [history, setHistory] = useState<PerfHistory>({ cpu: [], memory: [], cores: [], gpus: [], disks: [], nets: [] });
+  const [history, setHistory] = useState<PerfHistory>({ cpu: [], memory: [], cores: [], cpuKernel: [], coreKernels: [], gpus: [], disks: [], nets: [] });
   const [appHistory, setAppHistory] = useState<AppHistoryEntry[]>([]);
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
   const [diskOpened, setDiskOpened] = useState(false);
@@ -91,6 +91,10 @@ function App() {
         setHistory((prev) => ({
           cores: snapshot.stats.cpu_cores.map((usage, i) => [...(prev.cores[i] ?? []), usage].slice(-HISTORY_LEN)),
           cpu: [...prev.cpu, snapshot.stats.cpu_usage].slice(-HISTORY_LEN),
+          cpuKernel: [...prev.cpuKernel, snapshot.stats.cpu_kernel_percent ?? 0].slice(-HISTORY_LEN),
+          coreKernels: snapshot.stats.cpu_cores.map((_, i) =>
+            [...(prev.coreKernels[i] ?? []), snapshot.stats.cpu_kernel_cores?.[i] ?? 0].slice(-HISTORY_LEN)
+          ),
           memory: [
             ...prev.memory,
             (snapshot.stats.used_memory / snapshot.stats.total_memory) * 100,

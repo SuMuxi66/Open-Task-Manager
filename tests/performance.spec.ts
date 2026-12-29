@@ -206,6 +206,113 @@ test("shows GPU utilization and memory detail", async ({ page }) => {
   await expect(facts).toContainText("189.0 MB");
 });
 
+test("opens the Task Manager graph context menu and changes CPU views", async ({ page }) => {
+  const detail = page.locator(".perf-detail");
+  const menu = page.locator(".perf-context-menu");
+
+  await detail.click({ button: "right", position: { x: 240, y: 120 } });
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText("Change graph to (H)");
+  await expect(menu).toContainText("Show kernel times (K)");
+  await expect(menu).toContainText("Graph summary view (W)");
+  await expect(menu).toContainText("View (V)");
+  await expect(menu).toContainText("Copy (C)");
+  await expect(menu).toContainText("Ctrl+C");
+
+  // Change graph to > Overall utilization.
+  await menu.locator(".perf-menu-parent").first().hover();
+  const graphMenu = page.locator(".perf-context-submenu");
+  await expect(graphMenu).toContainText("Overall utilization");
+  await expect(graphMenu).toContainText("Logical processors");
+  await graphMenu.getByRole("menuitemradio", { name: "Overall utilization" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.locator(".perf-core-grid")).toHaveCount(0);
+  await expect(page.locator(".perf-detail .perf-chart")).toHaveCount(1);
+  await expect(page.locator(".perf-detail .perf-chart-axis-top")).toContainText("Utilization");
+
+  // Show kernel times overlays a darker kernel series on the overall graph.
+  await detail.click({ button: "right", position: { x: 240, y: 120 } });
+  await menu.getByRole("menuitemcheckbox", { name: "Show kernel times (K)" }).click();
+  await expect(page.locator(".perf-kernel-series")).toHaveCount(1);
+  await expect(page.locator(".perf-kernel-series path")).toHaveCount(2);
+
+  // The checkbox stays checked, and switching back to logical processors draws kernel overlays per core.
+  await detail.click({ button: "right", position: { x: 240, y: 120 } });
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Show kernel times (K)" })).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+  await menu.locator(".perf-menu-parent").first().hover();
+  await page.locator(".perf-context-submenu").getByRole("menuitemradio", { name: "Logical processors" }).click();
+  await expect(page.locator(".perf-core-grid .perf-core-chart")).toHaveCount(16);
+  await expect(page.locator(".perf-kernel-area")).toHaveCount(16);
+
+  // Graph summary hides the tile list, header and summaries; double-click restores them.
+  await detail.click({ button: "right", position: { x: 240, y: 120 } });
+  await menu.getByRole("menuitemcheckbox", { name: "Graph summary view (W)" }).click();
+  await expect(page.locator(".perf-tile-list")).toHaveCount(0);
+  await expect(page.locator(".perf-detail-header")).toHaveCount(0);
+  await expect(page.locator(".perf-core-grid")).toBeVisible();
+  await page.locator(".perf-core-grid").dblclick({ position: { x: 200, y: 80 } });
+  await expect(page.locator(".perf-tile-list")).toBeVisible();
+  await expect(page.locator(".perf-detail-header")).toBeVisible();
+
+  // View submenu switches to another performance area.
+  await detail.click({ button: "right", position: { x: 240, y: 120 } });
+  await menu.locator(".perf-menu-parent").nth(1).hover();
+  await page
+    .locator(".perf-context-submenu")
+    .getByRole("menuitemradio", { name: "Memory", exact: true })
+    .click();
+  await expect(page.locator(".perf-tile.active")).toContainText("Memory");
+  await expect(page.locator(".perf-detail-header h2")).toHaveText("Memory");
+
+  // Non-CPU graphs keep the common items but drop CPU-only entries.
+  await detail.click({ button: "right", position: { x: 240, y: 120 } });
+  await expect(menu).toContainText("Graph summary view (W)");
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Show kernel times (K)" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
+test("copies the current detail pane from the context menu", async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          (window as unknown as { __copied?: string }).__copied = text;
+        },
+      },
+    });
+  });
+  await page.locator(".perf-detail").click({ button: "right", position: { x: 240, y: 120 } });
+  await page.locator(".perf-context-menu .perf-menu-copy").click();
+  await expect(page.locator(".perf-context-menu")).toBeHidden();
+  await expect(page.locator(".perf-toast")).toContainText("Copied to clipboard");
+  const copied = await page.evaluate(() => (window as unknown as { __copied?: string }).__copied ?? "");
+  expect(copied).toContain("CPU");
+  expect(copied).toContain("Utilization");
+});
+
+test("translates the performance graph context menu to Simplified Chinese", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("otm-lang", "zh"));
+  await page.reload();
+  await page.getByRole("button", { name: "性能", exact: true }).click();
+  await page.locator(".perf-detail").click({ button: "right", position: { x: 240, y: 120 } });
+  const menu = page.locator(".perf-context-menu");
+  await expect(menu).toContainText("将图形更改为(H)");
+  await expect(menu).toContainText("显示内核时间(K)");
+  await expect(menu).toContainText("图形摘要视图(W)");
+  await expect(menu).toContainText("查看(V)");
+  await expect(menu).toContainText("复制(C)");
+  await expect(menu).toContainText("Ctrl+C");
+  await expect(page.locator(".perf-core-caption")).toHaveText(/秒内的利用率 %/);
+  await menu.locator(".perf-menu-parent").first().hover();
+  await expect(page.locator(".perf-context-submenu")).toContainText("总体利用率");
+  await expect(page.locator(".perf-context-submenu")).toContainText("逻辑处理器");
+});
+
 test("translates the GPU detail pane to Simplified Chinese", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("otm-lang", "zh"));
   await page.reload();

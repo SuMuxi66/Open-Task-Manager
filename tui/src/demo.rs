@@ -87,6 +87,10 @@ fn demo_app() -> App {
     app.snapshot.stats = SystemStats {
         cpu_usage: 23.0,
         cpu_cores: vec![31.0, 12.5, 40.0, 8.0, 22.0, 5.5, 18.0, 27.0, 10.0, 3.0, 45.0, 14.0, 9.0, 21.0, 6.0, 16.0],
+        cpu_kernel_percent: 4.0,
+        cpu_kernel_cores: vec![
+            6.0, 2.5, 9.0, 1.5, 4.0, 1.0, 3.5, 5.0, 2.0, 0.5, 10.0, 2.5, 1.5, 4.5, 1.0, 3.0,
+        ],
         total_memory: 32 * GB,
         used_memory: 12 * GB + 700 * MB,
         total_swap: 8 * GB,

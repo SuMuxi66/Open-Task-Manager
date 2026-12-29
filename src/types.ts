@@ -118,6 +118,10 @@ export interface SystemStats {
   cpu_usage: number;
   /** Utilization of each logical processor, 0-100, in CPU order. */
   cpu_cores: number[];
+  /** System-wide kernel (privileged) CPU percentage, 0-100. */
+  cpu_kernel_percent: number;
+  /** Kernel percentage per logical processor, 0-100, in CPU order. */
+  cpu_kernel_cores: number[];
   total_memory: number;
   used_memory: number;
   total_swap: number;
