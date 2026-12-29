@@ -6,6 +6,15 @@
   --text: #1b1b1b;
   --text-muted: #6b6b6b;
   --accent: #0078d4;
+  --accent-blue: #0078d4;
+  --accent-green: #16a34a;
+  --accent-purple: #7c3aed;
+  --accent-pink: #db2777;
+  --accent-orange: #ea580c;
+  --row-pad-y: 8px;
+  --row-font-size: 13px;
+  --nav-pad-y: 9px;
+  --tile-pad-y: 8px;
   --danger: #c42b1c;
   --danger-bg: #fdf3f2;
   --row-hover: #f6f6f6;
@@ -23,6 +32,11 @@
     --text: #f2f2f2;
     --text-muted: #a0a0a0;
     --accent: #4cc2ff;
+    --accent-blue: #4cc2ff;
+    --accent-green: #4ade80;
+    --accent-purple: #c084fc;
+    --accent-pink: #f472b6;
+    --accent-orange: #fb923c;
     --danger: #ff99a4;
     --danger-bg: #3b1f1f;
     --row-hover: #313131;
@@ -39,11 +53,44 @@
   --text: #f2f2f2;
   --text-muted: #a0a0a0;
   --accent: #4cc2ff;
+  --accent-blue: #4cc2ff;
+  --accent-green: #4ade80;
+  --accent-purple: #c084fc;
+  --accent-pink: #f472b6;
+  --accent-orange: #fb923c;
   --danger: #ff99a4;
   --danger-bg: #3b1f1f;
   --row-hover: #313131;
   --row-selected: #24384a;
   --nav-active-bg: #3a3a3a;
+}
+
+/* Settings: accent presets keep dark-mode contrast via the palette variables above. */
+:root[data-accent="blue"] {
+  --accent: var(--accent-blue);
+}
+
+:root[data-accent="green"] {
+  --accent: var(--accent-green);
+}
+
+:root[data-accent="purple"] {
+  --accent: var(--accent-purple);
+}
+
+:root[data-accent="pink"] {
+  --accent: var(--accent-pink);
+}
+
+:root[data-accent="orange"] {
+  --accent: var(--accent-orange);
+}
+
+:root[data-density="compact"] {
+  --row-pad-y: 4px;
+  --row-font-size: 12px;
+  --nav-pad-y: 6px;
+  --tile-pad-y: 6px;
 }
 
 * {
@@ -158,7 +205,7 @@ body {
   border: none;
   background: transparent;
   color: var(--text);
-  padding: 9px 12px;
+  padding: var(--nav-pad-y) 12px;
   border-radius: 4px;
   cursor: pointer;
   font-size: 13px;
@@ -440,7 +487,7 @@ body {
 }
 
 .col {
-  padding: 8px 12px;
+  padding: var(--row-pad-y) 12px;
   cursor: pointer;
   user-select: none;
   overflow: hidden;
@@ -638,6 +685,7 @@ body {
 
 .row {
   display: flex;
+  font-size: var(--row-font-size);
   margin: 0 calc(-20px - var(--scrollbar-width, 0px)) 0 -20px;
   padding: 0 20px;
   cursor: default;
@@ -742,7 +790,7 @@ body {
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: var(--tile-pad-y) 10px;
   cursor: pointer;
   text-align: left;
   color: var(--text);
@@ -1323,11 +1371,18 @@ body {
 
 /* ---- Settings pane ---- */
 .settings-pane {
-  padding: 4px 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 4px 8px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px 36px;
+  align-content: start;
 }
 
 .settings-group {
-  max-width: 420px;
+  min-width: 0;
 }
 
 .settings-label {
@@ -1392,6 +1447,42 @@ body {
   inset: 2px;
   border-radius: 50%;
   background: var(--accent);
+}
+
+.settings-options.inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-option.inline {
+  padding: 7px 12px;
+  gap: 8px;
+}
+
+.settings-options.inline .settings-radio {
+  width: 13px;
+  height: 13px;
+}
+
+.accent-swatch {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.accent-option.active .accent-swatch {
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--accent);
+}
+
+:root[data-density="compact"] .settings-options {
+  gap: 6px;
+}
+
+:root[data-density="compact"] .settings-option {
+  padding: 7px 10px;
 }
 
 /* Real executable icons extracted by the Tauri backend are PNG images. */

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import type { AppHistoryEntry, ProcessInfo, Snapshot, SystemStats } from "./types";
 import { isTauri, mockKill, mockResetAppHistory, mockSnapshot } from "./mockData";
-import PerformancePane, { type PerfHistory, HISTORY_LEN, POLL_MS } from "./Performance";
+import PerformancePane, { type PerfHistory, HISTORY_LEN } from "./Performance";
 import ProcessesPane, { useProcessTableState } from "./Processes";
 import DetailsPane from "./Details";
 import UsersPane from "./Users";
@@ -12,6 +12,7 @@ import ServicesPane from "./Services";
 import AppHistoryPane from "./AppHistory";
 import DiskUsagePane from "./DiskUsage";
 import SettingsPane from "./Settings";
+import { getSettings, useSettings } from "./preferences";
 import { t, useT } from "./i18n";
 import { measureScrollbarWidth } from "./scrollbar";
 import {
@@ -61,7 +62,9 @@ function endFailureMessage(pids: number[], endedCount: number, processes: Proces
 
 function App() {
   const t = useT();
-  const [activeTab, setActiveTab] = useState("processes");
+  const settings = useSettings();
+  const refreshMs = settings.refreshMs;
+  const [activeTab, setActiveTab] = useState<string>(() => getSettings().defaultPage);
   const [processes, setProcesses] = useState<ProcessInfo[]>([]);
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [filter, setFilter] = useState("");
@@ -127,7 +130,7 @@ function App() {
     function start() {
       if (interval !== undefined) return;
       pollOnNextFrame();
-      interval = setInterval(pollOnNextFrame, POLL_MS);
+      interval = setInterval(pollOnNextFrame, refreshMs);
     }
     function stop() {
       clearInterval(interval);
@@ -146,7 +149,7 @@ function App() {
       stop();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [refreshMs]);
 
   // A stable list for the Disk usage pane: it only changes when drives are added or removed,
   // not on every 1.5s snapshot.
@@ -248,7 +251,7 @@ function App() {
         )}
         <div className="content-card">
         {activeTab === "performance" ? (
-          <PerformancePane stats={stats} history={history} />
+          <PerformancePane stats={stats} history={history} pollMs={refreshMs} />
         ) : activeTab === "details" ? (
           <DetailsPane processes={processes} filter={filter} onEndTask={endPids} />
         ) : activeTab === "users" ? (

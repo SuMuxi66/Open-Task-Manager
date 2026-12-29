@@ -115,10 +115,12 @@ function GridLines({ width, height, columns = false }: { width: number; height: 
 function ChartFrame({
   topLabel,
   maxLabel,
+  seconds,
   children,
 }: {
   topLabel: string;
   maxLabel: string;
+  seconds: number;
   children: ReactNode;
 }) {
   return (
@@ -129,7 +131,7 @@ function ChartFrame({
       </div>
       {children}
       <div className="perf-chart-axis-bottom">
-        <span>{t("{seconds} seconds", { seconds: (HISTORY_LEN * POLL_MS) / 1000 })}</span>
+        <span>{t("{seconds} seconds", { seconds })}</span>
         <span>0</span>
       </div>
     </div>
@@ -142,12 +144,14 @@ function BigChart({
   color,
   topLabel,
   maxLabel,
+  seconds,
 }: {
   data: number[];
   max: number;
   color: string;
   topLabel: string;
   maxLabel: string;
+  seconds: number;
 }) {
   const width = 900;
   const height = 260;
@@ -155,7 +159,7 @@ function BigChart({
   const area = line ? `${line} L${width},${height} L0,${height} Z` : "";
 
   return (
-    <ChartFrame topLabel={topLabel} maxLabel={maxLabel}>
+    <ChartFrame topLabel={topLabel} maxLabel={maxLabel} seconds={seconds}>
       <svg viewBox={`0 0 ${width} ${height}`} className="perf-chart" preserveAspectRatio="none">
         <GridLines width={width} height={height} />
         {area && <path d={area} fill={color} fillOpacity={0.15} stroke="none" />}
@@ -178,16 +182,18 @@ function DualChart({
   max,
   topLabel,
   maxLabel,
+  seconds,
 }: {
   series: ChartSeries[];
   max: number;
   topLabel: string;
   maxLabel: string;
+  seconds: number;
 }) {
   const width = 900;
   const height = 260;
   return (
-    <ChartFrame topLabel={topLabel} maxLabel={maxLabel}>
+    <ChartFrame topLabel={topLabel} maxLabel={maxLabel} seconds={seconds}>
       <svg viewBox={`0 0 ${width} ${height}`} className="perf-chart" preserveAspectRatio="none">
         <GridLines width={width} height={height} />
         {series.map((item, i) => {
@@ -299,12 +305,15 @@ function networkTitle(net: NetworkInterface, fallback: string): string {
 export default function PerformancePane({
   stats,
   history,
+  pollMs = POLL_MS,
 }: {
   stats: SystemStats | null;
   history: PerfHistory;
+  pollMs?: number;
 }) {
   const t = useT();
   const [selected, setSelected] = useState<MetricKey>("cpu");
+  const historySeconds = (HISTORY_LEN * pollMs) / 1000;
 
   const memPercent = stats ? (stats.used_memory / stats.total_memory) * 100 : 0;
   const disks = stats?.disks ?? [];
@@ -507,6 +516,7 @@ export default function PerformancePane({
                 color={MEMORY_COLOR}
                 topLabel={t("% Utilization")}
                 maxLabel="100%"
+                seconds={historySeconds}
               />
               <div className="perf-stat-grid perf-memory-stats">
                 <StatBlock label={t("In use")} value={stats ? formatGB(stats.used_memory) : "…"} />
@@ -572,6 +582,7 @@ export default function PerformancePane({
                   color={DISK_COLOR}
                   topLabel={`${t("Active time")} ${selectedDisk.active_percent.toFixed(0)}%`}
                   maxLabel="100%"
+                  seconds={historySeconds}
                 />
                 <DualChart
                   series={[
@@ -581,6 +592,7 @@ export default function PerformancePane({
                   max={maxDiskRate}
                   topLabel={t("Disk transfer rate")}
                   maxLabel={formatDiskRate(maxDiskRate)}
+                  seconds={historySeconds}
                 />
               </div>
               <div className="disk-summary">
@@ -621,6 +633,7 @@ export default function PerformancePane({
                 max={maxNetRate}
                 topLabel={t("Throughput")}
                 maxLabel={formatNetRate(maxNetRate)}
+                seconds={historySeconds}
               />
               <div className="net-summary">
                 <div className="net-metrics">
@@ -666,6 +679,7 @@ export default function PerformancePane({
                   color={GPU_COLOR}
                   topLabel={`${t("Utilization")} ${selectedGpu.utilization.toFixed(0)}%`}
                   maxLabel="100%"
+                  seconds={historySeconds}
                 />
                 <BigChart
                   data={selectedGpuHistory?.memory ?? []}
@@ -673,6 +687,7 @@ export default function PerformancePane({
                   color={GPU_COLOR}
                   topLabel={t("Dedicated GPU memory")}
                   maxLabel={formatGB(selectedGpu.memory_total)}
+                  seconds={historySeconds}
                 />
               </div>
               <div className="perf-stat-grid perf-gpu-stats">
